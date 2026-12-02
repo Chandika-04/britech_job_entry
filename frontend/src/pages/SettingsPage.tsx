@@ -98,7 +98,7 @@ export function SettingsPage() {
         </CardHeader>
         <CardContent className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-[13px] text-muted">
-            Price matrix expiry, part material choices and certification templates.
+            Price matrix expiry, the PO summary header, part material choices and certification templates.
           </p>
           <Link to="/settings/advanced" className="text-sm font-semibold text-accent hover:underline">
             Open advanced settings →

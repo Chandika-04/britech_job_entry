@@ -507,7 +507,13 @@ export function ReviewPage() {
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {draft ? <CopyPoSummaryButton rows={rowsFromDraft(draft.line_items)} /> : null}
+          {draft ? (
+            <CopyPoSummaryButton
+              rows={rowsFromDraft(draft.line_items)}
+              poNumber={draft.po_number || po.po_number}
+              customer={po.customer_name}
+            />
+          ) : null}
           <StatusBadge status={po.status} source={po.source} />
           <ReviewBadge state={po.review_state} />
           <span className="ml-1 font-mono text-xs text-muted tabular-nums">

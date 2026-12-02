@@ -92,7 +92,11 @@ export function PoSummaryPage() {
                 <span>PO {poLabel(page.po_number)}</span>
                 <span>{page.customer_name || page.customer_code}</span>
               </span>
-              <CopyPoSummaryButton rows={copyRows} />
+              <CopyPoSummaryButton
+                rows={copyRows}
+                poNumber={page.po_number}
+                customer={page.customer_name || page.customer_code}
+              />
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-4">

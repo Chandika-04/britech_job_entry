@@ -67,6 +67,36 @@ export function rowsFromJobs(jobs: ShopKeeperJobRow[]): PoSummaryCopyRow[] {
     });
 }
 
+// Text placed above the table when copying, set in Advanced settings (kept in this browser).
+// {po} and {customer} are replaced with this PO's number and customer.
+const HEADER_KEY = "britech.poSummaryHeader";
+
+export function readSummaryHeader(): string {
+  try {
+    return localStorage.getItem(HEADER_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function writeSummaryHeader(text: string): void {
+  try {
+    if (text.trim()) localStorage.setItem(HEADER_KEY, text);
+    else localStorage.removeItem(HEADER_KEY);
+  } catch {
+    // localStorage may be blocked
+  }
+}
+
+export type SummaryContext = { poNumber?: string | null; customer?: string | null };
+
+export function fillSummaryHeader(template: string, context: SummaryContext): string {
+  return template
+    .replace(/\{po\}/gi, (context.poNumber || "").trim())
+    .replace(/\{customer\}/gi, (context.customer || "").trim())
+    .trim();
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -132,9 +162,16 @@ function fallbackCopyHtml(html: string): boolean {
   return ok;
 }
 
-export async function copyPoSummary(rows: PoSummaryCopyRow[]): Promise<void> {
-  const html = poSummaryTableHtml(rows);
-  const text = poSummaryPlainText(rows);
+function headerHtml(header: string): string {
+  const style = "margin:0 0 10px 0;font-family:Calibri,Arial,sans-serif;font-size:11pt;";
+  return `<p style="${style}">${escapeHtml(header).replaceAll("\n", "<br>")}</p>`;
+}
+
+/** Copies the table (HTML for Outlook, aligned text as a fallback), with the header text above it if given. */
+export async function copyPoSummary(rows: PoSummaryCopyRow[], header = ""): Promise<void> {
+  const top = header.trim();
+  const html = (top ? headerHtml(top) : "") + poSummaryTableHtml(rows);
+  const text = (top ? `${top}\n\n` : "") + poSummaryPlainText(rows);
   try {
     if (navigator.clipboard?.write && typeof ClipboardItem !== "undefined") {
       await navigator.clipboard.write([

@@ -3,6 +3,7 @@ import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 
 import { api } from "@/api/client";
+import { CopyPoSummaryButton } from "@/components/po/CopyPoSummaryButton";
 import { CustomerMatchSection } from "@/components/po/CustomerMatch";
 import { PartMatchSection } from "@/components/po/PartMatch";
 import { PoHeaderForm } from "@/components/po/PoHeaderForm";
@@ -25,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { poCustomerCode } from "@/components/po/lines/helpers";
 import { ShipperActions } from "@/components/po/ShipperActions";
+import { rowsFromDraft } from "@/lib/copyPoSummary";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
 import { describeSuggestion, usePriceAutofill } from "@/lib/usePriceAutofill";
 import { PartImageCard } from "@/components/po/PartImageCard";
@@ -348,6 +350,11 @@ export function ManualEntryPage() {
         <div className="flex flex-wrap items-center gap-1.5">
           {id ? (
             <>
+              <CopyPoSummaryButton
+                rows={rowsFromDraft(draft.line_items)}
+                poNumber={draft.po_number || po.po_number}
+                customer={draft.customer_name || po.customer_name}
+              />
               <StatusBadge status={po.status} source={po.source} />
               <ReviewBadge state={po.review_state} />
             </>

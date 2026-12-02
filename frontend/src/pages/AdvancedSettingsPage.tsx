@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { fillSummaryHeader, readSummaryHeader, writeSummaryHeader } from "@/lib/copyPoSummary";
 import { readPriceExpiryDays, writePriceExpiryDays } from "@/lib/priceDefaults";
 import { cn } from "@/lib/utils";
 import { useDocumentTitle } from "@/lib/useDocumentTitle";
@@ -56,10 +57,11 @@ export function AdvancedSettingsPage() {
         <h1 className="text-xl font-semibold">Advanced settings</h1>
         <p className="mt-1 text-[13px] text-muted">
           Materials and certification templates are shared by everyone; certification templates are saved straight into
-          ShopKeeper. The price expiry setting is kept on this computer only.
+          ShopKeeper. The price expiry and PO summary header settings are kept on this computer only.
         </p>
       </div>
       <PriceMatrixCard />
+      <SummaryHeaderCard />
       <MaterialsCard />
       <CertTemplatesCard />
     </div>
@@ -96,6 +98,57 @@ function PriceMatrixCard() {
           Fills in the expiry date when you add a price on the part editor. You can still change it on each price. This
           browser keeps the setting on this computer.
         </p>
+      </CardContent>
+    </Card>
+  );
+}
+
+function SummaryHeaderCard() {
+  const [saved, setSaved] = useState(readSummaryHeader);
+  const [text, setText] = useState(saved);
+  const dirty = text !== saved;
+  const example = fillSummaryHeader(text, { poNumber: "4500123", customer: "Acme Corp" });
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>PO summary header</CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        <p className="text-[13px] text-muted">
+          Text that goes above the table when you use <span className="font-semibold">Copy PO summary</span>, so you
+          don't have to type it in each email. Type <span className="font-mono">{"{po}"}</span> for the PO number and{" "}
+          <span className="font-mono">{"{customer}"}</span> for the customer. Leave it empty to copy just the table. This
+          browser keeps the setting on this computer.
+        </p>
+        <Textarea
+          rows={4}
+          placeholder={"e.g. Hi,\nWe received PO {po}. Here are the lines we entered:"}
+          value={text}
+          onChange={(event) => setText(event.target.value)}
+        />
+        {example ? (
+          <div className="space-y-1">
+            <p className="field-label">Example</p>
+            <p className="whitespace-pre-wrap rounded-md border border-rule bg-white px-3 py-2 text-sm">{example}</p>
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            disabled={!dirty}
+            onClick={() => {
+              writeSummaryHeader(text);
+              setSaved(text);
+            }}
+          >
+            Save header
+          </Button>
+          <Button type="button" variant="outline" disabled={!dirty} onClick={() => setText(saved)}>
+            Undo changes
+          </Button>
+          {!dirty && saved.trim() ? <span className="text-xs text-muted">Saved.</span> : null}
+        </div>
       </CardContent>
     </Card>
   );
