@@ -9,6 +9,7 @@ from app.schemas.shopkeeper import (
     CustomerLookupResponse,
     CustomerSuggestionResponse,
     DuplicateCheckOut,
+    MatrixPriceCheckOut,
     PartLookupResponse,
     PriceLookupResponse,
     PriceQuoteOut,
@@ -31,6 +32,7 @@ from app.services.shopkeeper import get_shopkeeper_provider
 from app.services.shopkeeper.writer import (
     acknowledge_credit_hold,
     acknowledge_duplicate,
+    check_matrix_price,
     create_shipper_for_po,
     delete_shopkeeper_job_for_line,
     find_duplicates,
@@ -182,6 +184,19 @@ def shopkeeper_price_suggestion(
     """Autofill price: price-matrix break for the quantity, else the last job price for this customer."""
     quote = suggest_price(customer_number, part_number, part_revision, quantity)
     return PriceQuoteOut.model_validate(quote, from_attributes=True) if quote else None
+
+
+@router.get("/shopkeeper/prices/check", response_model=MatrixPriceCheckOut | None)
+def shopkeeper_price_check(
+    customer_number: str = Query(..., min_length=1),
+    part_number: str = Query(..., min_length=1),
+    part_revision: str = Query("", max_length=5),
+    quantity: int = Query(..., ge=1),
+    unit_price: str = Query(..., min_length=1),
+) -> MatrixPriceCheckOut | None:
+    """The line's price vs the current price-matrix break; null when they match or there is no matrix."""
+    result = check_matrix_price(customer_number, part_number, part_revision, quantity, unit_price)
+    return MatrixPriceCheckOut(**result) if result else None
 
 
 @router.get("/po/{po_id}/customer-suggestion", response_model=CustomerSuggestionResponse)

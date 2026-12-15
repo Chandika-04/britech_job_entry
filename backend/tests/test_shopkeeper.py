@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -14,6 +14,7 @@ from app.services.shopkeeper.types import PriceQuote
 from app.services.shopkeeper.writer import (
     acknowledge_credit_hold,
     acknowledge_duplicate,
+    check_matrix_price,
     create_job_for_line,
     delete_shopkeeper_job,
     lookup_customers,
@@ -24,6 +25,7 @@ from app.services.shopkeeper.writer import (
     resolve_part,
     set_cert_required,
     skip_line,
+    suggest_price,
     unskip_line,
 )
 from tests.helpers import make_text_pdf, pdf_upload
@@ -67,6 +69,63 @@ def test_customer_lookup_matches_starts_with():
     by_number = lookup_customers("COR", fake)
     assert [row["customer_number"] for row in by_number["matches"]] == ["CORTEC"]
     assert lookup_customers("Advanced", fake)["matches"] == []
+
+
+def _matrix(fake, *rows):
+    """Replace part 101's (SUB-BEC-12352-0016 rev A) price matrix with (qty, price, expires) rows."""
+    fake.matrix_prices = [
+        {"id": 500 + index, "pm_linkid": 101, "qty": qty, "price": Decimal(price), "expires": expires}
+        for index, (qty, price, expires) in enumerate(rows)
+    ]
+
+
+def test_expired_matrix_is_reported_and_autofill_falls_back_to_job_price():
+    fake = FakeShopKeeper()
+    yesterday = date.today() - timedelta(days=1)
+    last_month = date.today() - timedelta(days=30)
+    _matrix(fake, (1, "10.00", last_month), (10, "8.50", yesterday))
+
+    quotes = lookup_prices("BAYADV", "SUB-BEC-12352-0016", "A", 5, fake)
+    matrix = [quote for quote in quotes if quote.source == "matrix"]
+    assert [(quote.quantity, quote.expired) for quote in matrix] == [(1, True), (10, True)]
+
+    suggestion = suggest_price("BAYADV", "SUB-BEC-12352-0016", "A", 5, fake)
+    assert suggestion.source == "history"
+    assert suggestion.job_number == "199101"
+    assert suggestion.matrix_expired_date == yesterday  # the latest expiry: when the matrix ran out
+
+
+def test_larger_break_used_because_smaller_break_expired_is_flagged():
+    fake = FakeShopKeeper()
+    expired_on = date.today() - timedelta(days=3)
+    _matrix(fake, (1, "10.00", None), (5, "9.00", expired_on), (10, "8.50", None))
+
+    flagged = suggest_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, fake)
+    assert (flagged.source, flagged.quantity, str(flagged.unit_price)) == ("matrix", 10, "8.50")
+    assert (flagged.expired_break_qty, flagged.expired_break_date) == (5, expired_on)
+
+    for qty in (1, 12):  # the 1 break applies, or above every break: nothing expired would have applied
+        quote = suggest_price("BAYADV", "SUB-BEC-12352-0016", "A", qty, fake)
+        assert quote.expired_break_qty is None
+
+    listed = [q for q in lookup_prices("BAYADV", "SUB-BEC-12352-0016", "A", None, fake) if q.source == "matrix"]
+    assert [(q.quantity, q.expired) for q in listed] == [(1, False), (10, False), (5, True)]  # expired last
+
+
+def test_line_price_differing_from_matrix_is_reported():
+    fake = FakeShopKeeper()
+    _matrix(fake, (1, "10.00", None), (10, "8.50", None))
+    differs = check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$9.50", fake)
+    assert differs == {
+        "line_price": Decimal("9.50"),
+        "matrix_price": Decimal("8.50"),
+        "qty_break": 10,
+        "expires": None,
+    }
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$8.50", fake) is None
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "", fake) is None
+    _matrix(fake, (10, "8.50", date.today() - timedelta(days=1)))
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$9.50", fake) is None  # no current matrix
 
 
 def test_part_lookup_ignores_revision():

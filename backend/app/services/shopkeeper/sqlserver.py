@@ -10,10 +10,10 @@ from app.services.shopkeeper.lookup import (
     field_min_len,
     normalize_search_by,
     normalize_shipper_search_by,
-    pick_matrix_break,
     po_group_from_jobs,
     prefix_like,
     ready_term,
+    matrix_quotes,
     pick_matrix_revision,
     sort_price_history,
 )
@@ -1271,40 +1271,13 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                         FROM dbo.PartMasterPriceMatrix
                         WHERE Pmpm_LinkID = ?
                           AND Pmpm_Price IS NOT NULL
-                          AND (Pmpm_ExpirationDate IS NULL OR Pmpm_ExpirationDate >= ?)
                         ORDER BY Pmpm_Qty
                         """,
                         int(part_row[0]),
-                        today,
                     ).fetchall()
                 ]
-                breaks = [row for row in breaks if row[1] is not None]
-                if quantity is not None:
-                    chosen = pick_matrix_break(breaks, quantity)
-                    if chosen:
-                        qty, price, note, expires = chosen
-                        quotes.append(
-                            PriceQuote(
-                                source="matrix",
-                                unit_price=price,
-                                quantity=qty,
-                                note=note or f"Qty break {qty}",
-                                expires=expires,
-                                part_revision=matrix_rev,
-                            )
-                        )
-                else:
-                    for qty, price, note, expires in breaks:
-                        quotes.append(
-                            PriceQuote(
-                                source="matrix",
-                                unit_price=price,
-                                quantity=qty,
-                                note=note or f"Qty break {qty}",
-                                expires=expires,
-                                part_revision=matrix_rev,
-                            )
-                        )
+                # Expired rows come back too, marked expired; they are never used as the price.
+                quotes += matrix_quotes(breaks, quantity, matrix_rev, today)
 
             history: list[PriceQuote] = []
             for row in cur.execute(

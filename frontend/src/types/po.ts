@@ -199,6 +199,20 @@ export interface PriceQuote {
   expires?: string | null;
   /** The revision this price came from (history covers every revision of the part). */
   part_revision?: string | null;
+  /** Price matrix row past its expiration date: shown, never used. */
+  expired?: boolean;
+  /** This break was used because a smaller break that would have applied has expired. */
+  expired_break_qty?: number | null;
+  expired_break_date?: string | null;
+  /** Autofill used a job price because every price-matrix row has expired (latest expiry). */
+  matrix_expired_date?: string | null;
+}
+
+export interface MatrixPriceCheck {
+  line_price: string | number;
+  matrix_price: string | number;
+  qty_break: number;
+  expires: string | null;
 }
 
 export interface PriceLookupResponse {

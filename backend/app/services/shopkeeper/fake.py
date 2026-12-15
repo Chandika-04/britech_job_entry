@@ -12,7 +12,7 @@ from app.services.shopkeeper.lookup import (
     paginate_jobs,
     paginate_parts,
     paginate_shippers,
-    pick_matrix_break,
+    matrix_quotes,
     pick_matrix_revision,
     po_group_from_jobs,
     sort_price_history,
@@ -851,37 +851,12 @@ class FakeShopKeeper:
         matrix_rev = pick_matrix_revision(list(revisions), part_revision)
         part = revisions[matrix_rev] if matrix_rev is not None else None
         if part:
-            today = date.today()
             breaks = [
-                row
+                (row["qty"], row["price"], None, row.get("expires"))
                 for row in self.matrix_prices
-                if row["pm_linkid"] == part.pm_linkid and (row.get("expires") is None or row["expires"] >= today)
+                if row["pm_linkid"] == part.pm_linkid
             ]
-            if quantity is not None:
-                best = pick_matrix_break(breaks, quantity, lambda row: row["qty"])
-                if best:
-                    quotes.append(
-                        PriceQuote(
-                            source="matrix",
-                            unit_price=best["price"],
-                            quantity=best["qty"],
-                            note=f"Qty break {best['qty']}",
-                            expires=best.get("expires"),
-                            part_revision=matrix_rev,
-                        )
-                    )
-            else:
-                for row in breaks:
-                    quotes.append(
-                        PriceQuote(
-                            source="matrix",
-                            unit_price=row["price"],
-                            quantity=row["qty"],
-                            note=f"Qty break {row['qty']}",
-                            expires=row.get("expires"),
-                            part_revision=matrix_rev,
-                        )
-                    )
+            quotes += matrix_quotes(breaks, quantity, matrix_rev, date.today())
         # History notes are "customer part rev"; every revision of the part counts.
         history = []
         for quote in self.price_history:

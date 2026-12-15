@@ -133,6 +133,13 @@ class PriceQuote:
     note: str | None = None
     expires: date | None = None  # price-matrix rows only
     part_revision: str | None = None  # which revision the price came from (history covers every rev)
+    # Price matrix: a row past its expiration date (shown in lookups, never used for prices).
+    expired: bool = False
+    # Price matrix: the break used is larger than it should be because this smaller break expired.
+    expired_break_qty: int | None = None
+    expired_break_date: date | None = None
+    # Autofill fell back to a job price because every price-matrix row expired (latest expiry date).
+    matrix_expired_date: date | None = None
 
 
 @dataclass

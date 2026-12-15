@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 
 import { api } from "@/api/client";
 import { PartImageCard } from "@/components/po/PartImageCard";
+import { MatrixPriceWarning } from "@/components/po/MatrixPriceWarning";
 import { PriceLookup } from "@/components/po/PriceLookup";
 import { CreateJobButton, LineDetail, type RunLine } from "@/components/po/lines/actions";
 import { LinePartMatch } from "@/components/po/lines/LinePartMatch";
@@ -233,6 +234,13 @@ export function LineDetailsBody({
           onUpdate("unit_price", price);
           setSavedNote(false);
         }}
+      />
+      <MatrixPriceWarning
+        customer={customerCode || null}
+        part={line?.resolved_part_number}
+        rev={line?.resolved_part_revision}
+        quantity={item.quantity}
+        price={item.unit_price}
       />
       {created && line?.erp_job_number && priceReady ? (
         <p className="text-xs text-muted">Picking a price also updates job {line.erp_job_number} in ShopKeeper.</p>

@@ -57,6 +57,48 @@ def revision_rank(revision: str | None) -> tuple:
     return tuple((1, token.upper()) if token.isalpha() else (0, int(token)) for token in tokens)
 
 
+def matrix_quotes(breaks: list, quantity: int | None, revision: str | None, today: date) -> list[PriceQuote]:
+    """Price-matrix quotes from one revision's rows (qty, price, note, expires).
+
+    Current rows first: with a quantity, only the break that applies (see pick_matrix_break), otherwise
+    every current row. Expired rows follow, marked expired; they are never picked. When an expired
+    break is the one that would have applied had it been current, the chosen quote names it
+    (expired_break_qty / expired_break_date), so a larger break's price is not used silently.
+    """
+    rows = sorted((row for row in breaks if row[1] is not None), key=lambda row: row[0])
+    current = [row for row in rows if row[3] is None or row[3] >= today]
+    expired = [row for row in rows if row[3] is not None and row[3] < today]
+
+    def quote(row, **extra) -> PriceQuote:
+        qty, price, note, expires = row
+        return PriceQuote(
+            source="matrix",
+            unit_price=price,
+            quantity=qty,
+            note=note or f"Qty break {qty}",
+            expires=expires,
+            part_revision=revision,
+            **extra,
+        )
+
+    quotes: list[PriceQuote] = []
+    if quantity is None:
+        quotes += [quote(row) for row in current]
+    else:
+        chosen = pick_matrix_break(current, quantity)
+        if chosen is not None:
+            # Which break applies if expired rows counted too (a current row wins a tie on quantity).
+            current_qtys = {row[0] for row in current}
+            candidates = current + [row for row in expired if row[0] not in current_qtys]
+            would = pick_matrix_break(candidates, quantity)
+            if would is not None and would[0] != chosen[0] and would in expired:
+                quotes.append(quote(chosen, expired_break_qty=would[0], expired_break_date=would[3]))
+            else:
+                quotes.append(quote(chosen))
+    quotes += [quote(row, expired=True) for row in expired]
+    return quotes
+
+
 def pick_matrix_revision(revisions: list[str], wanted: str | None) -> str | None:
     """Which revision's price matrix to use: the wanted revision when the part has it, else the newest."""
     if not revisions:

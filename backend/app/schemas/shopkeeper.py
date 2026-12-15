@@ -68,6 +68,19 @@ class PriceQuoteOut(BaseModel):
     note: str | None = None
     expires: date | None = None
     part_revision: str | None = None
+    expired: bool = False
+    expired_break_qty: int | None = None
+    expired_break_date: date | None = None
+    matrix_expired_date: date | None = None
+
+
+class MatrixPriceCheckOut(BaseModel):
+    """The line's price differs from the price-matrix break for its quantity."""
+
+    line_price: Decimal
+    matrix_price: Decimal
+    qty_break: int
+    expires: date | None = None
 
 
 class PriceLookupResponse(BaseModel):

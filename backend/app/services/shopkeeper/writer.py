@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import threading
+from dataclasses import replace
 from datetime import UTC, date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -241,15 +242,54 @@ def suggest_price(
     quantity: int,
     provider: ShopKeeperProvider | None = None,
 ) -> PriceQuote | None:
-    """Price to autofill when a part is picked: the price-matrix break for this quantity
+    """Price to autofill when a part is picked: the current price-matrix break for this quantity
     (see pick_matrix_break), otherwise the price on this customer's most recent job for the part.
-    Contract prices and proposals are not used."""
+    Contract prices, proposals and expired matrix rows are not used. A job price used because the
+    whole matrix expired carries matrix_expired_date, so the note can say so."""
     quotes = lookup_prices(customer_number, part_number, part_revision, quantity, provider)
-    matrix = next((quote for quote in quotes if quote.source == "matrix"), None)
+    matrix = next((quote for quote in quotes if quote.source == "matrix" and not quote.expired), None)
     if matrix is not None:
         return matrix
     history = [quote for quote in quotes if quote.source == "history"]
-    return history[0] if history else None
+    if not history:
+        return None
+    expired = [quote.expires for quote in quotes if quote.source == "matrix" and quote.expired and quote.expires]
+    return replace(history[0], matrix_expired_date=max(expired)) if expired else history[0]
+
+
+def _as_decimal(value: object) -> Decimal | None:
+    try:
+        return Decimal(str(value).replace("$", "").replace(",", "").strip())
+    except (InvalidOperation, ValueError):
+        return None
+
+
+def check_matrix_price(
+    customer_number: str,
+    part_number: str,
+    part_revision: str,
+    quantity: int,
+    unit_price: object,
+    provider: ShopKeeperProvider | None = None,
+) -> dict | None:
+    """A line's price compared with the current price-matrix break for its quantity.
+
+    Returns the two prices when they differ (a warning only; it never blocks creating the job), or None
+    when they match, the line has no price, or there is no current matrix row.
+    """
+    line_price = _as_decimal(unit_price)
+    if line_price is None:
+        return None
+    quotes = lookup_prices(customer_number, part_number, part_revision, quantity, provider)
+    matrix = next((quote for quote in quotes if quote.source == "matrix" and not quote.expired), None)
+    if matrix is None or matrix.quantity is None or Decimal(matrix.unit_price) == line_price:
+        return None
+    return {
+        "line_price": line_price,
+        "matrix_price": Decimal(matrix.unit_price),
+        "qty_break": matrix.quantity,
+        "expires": matrix.expires,
+    }
 
 
 def find_duplicates(po: PoRequest, line: PoLineItem, provider: ShopKeeperProvider | None = None) -> list[str]:

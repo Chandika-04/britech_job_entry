@@ -17,18 +17,29 @@ export type AutofillLine = {
 
 const DEBOUNCE_MS = 400;
 
-function wholeQty(value: string): number | null {
+export function wholeQty(value: string): number | null {
   const qty = Number(value.replace(/,/g, "").trim());
   return Number.isInteger(qty) && qty >= 1 ? qty : null;
 }
 
 export function describeSuggestion(quote: PriceQuote): string {
   if (quote.source === "matrix") {
-    return quote.expires ? `price matrix, expires ${formatDate(quote.expires)}` : "price matrix, no expiry";
+    const expiry = quote.expires ? `expires ${formatDate(quote.expires)}` : "no expiry";
+    if (quote.expired_break_qty != null) {
+      // A larger break's price because the smaller one that applies has expired.
+      return (
+        `price matrix qty ${quote.quantity} break (${expiry}) — the qty ${quote.expired_break_qty} break ` +
+        `expired ${formatDate(quote.expired_break_date)}`
+      );
+    }
+    return `price matrix, ${expiry}`;
   }
-  const when = quote.order_date ? ` (${formatDate(quote.order_date)})` : "";
+  const when = quote.order_date ? `, ${formatDate(quote.order_date)}` : "";
   const rev = quote.part_revision ? `, rev ${quote.part_revision}` : "";
-  return `last price used, job ${quote.job_number ?? "?"}${rev}${when}`;
+  if (quote.matrix_expired_date) {
+    return `last job price (job ${quote.job_number ?? "?"}${rev}${when}) — the price matrix expired ${formatDate(quote.matrix_expired_date)}`;
+  }
+  return `last price used, job ${quote.job_number ?? "?"}${rev}${when ? ` (${formatDate(quote.order_date)})` : ""}`;
 }
 
 /**

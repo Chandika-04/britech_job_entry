@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import { api } from "@/api/client";
 import { Button } from "@/components/ui/button";
-import { formatDate, formatUsd } from "@/lib/utils";
+import { cn, formatDate, formatUsd } from "@/lib/utils";
 import type { PriceQuote } from "@/types/po";
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -26,11 +26,14 @@ function historyTime(quote: PriceQuote): number {
   return Number.isNaN(parsed) ? Number.NEGATIVE_INFINITY : parsed;
 }
 
+// Contract and current matrix rows, then expired matrix rows (greyed, never picked), then history.
 function orderedQuotes(quotes: PriceQuote[]): PriceQuote[] {
   const current: PriceQuote[] = [];
+  const expired: PriceQuote[] = [];
   const history: PriceQuote[] = [];
   for (const quote of quotes) {
-    if (CURRENT_SOURCES.has(quote.source)) current.push(quote);
+    if (quote.expired) expired.push(quote);
+    else if (CURRENT_SOURCES.has(quote.source)) current.push(quote);
     else history.push(quote);
   }
   history.sort((a, b) => {
@@ -38,7 +41,14 @@ function orderedQuotes(quotes: PriceQuote[]): PriceQuote[] {
     if (byDate !== 0) return byDate;
     return (b.job_number || "").localeCompare(a.job_number || "");
   });
-  return [...current, ...history];
+  return [...current, ...expired, ...history];
+}
+
+function dateCell(quote: PriceQuote): string {
+  // Matrix prices show when they expire; job and proposal prices show when they were used.
+  if (quote.source !== "matrix") return formatDate(quote.order_date);
+  if (quote.expired) return `Expired ${formatDate(quote.expires)}`;
+  return quote.expires ? `Expires ${formatDate(quote.expires)}` : "No expiry";
 }
 
 interface Props {
@@ -131,18 +141,25 @@ export function PriceLookup({
               </tr>
             </thead>
             <tbody>
-              {orderedQuotes(quotes).map((quote, index) => (
+              {orderedQuotes(quotes).map((quote, index) => {
+                // Expired matrix rows are for reference only: greyed out and never picked.
+                const rowPickable = pickable && !quote.expired;
+                return (
                 <tr
-                  key={`${quote.source}-${quote.job_number ?? index}-${quote.unit_price}`}
-                  className={pickable ? "pick-row" : onPick ? "pick-row is-disabled" : undefined}
-                  tabIndex={!pickable || pickLabel ? undefined : 0}
+                  key={`${quote.source}-${quote.expired ? "x" : ""}${quote.job_number ?? quote.quantity ?? index}-${quote.unit_price}-${index}`}
+                  className={cn(
+                    rowPickable ? "pick-row" : onPick ? "pick-row is-disabled" : undefined,
+                    quote.expired && "text-faint",
+                  )}
+                  title={quote.expired ? "Expired price matrix row: not used for prices." : undefined}
+                  tabIndex={!rowPickable || pickLabel ? undefined : 0}
                   onClick={() => {
-                    if (!pickable || pickLabel) return;
+                    if (!rowPickable || pickLabel) return;
                     onPick?.(formatUsd(quote.unit_price));
                     onAfterPick?.();
                   }}
                   onKeyDown={(event) => {
-                    if (!pickable || pickLabel) return;
+                    if (!rowPickable || pickLabel) return;
                     if (event.key === "Enter" || event.key === " ") {
                       event.preventDefault();
                       onPick?.(formatUsd(quote.unit_price));
@@ -159,19 +176,19 @@ export function PriceLookup({
                     {quote.job_number || quote.note || "—"}
                   </td>
                   <td className="whitespace-nowrap font-mono text-xs">
-                    {/* Matrix prices show when they expire; job and proposal prices show when they were used. */}
-                    {quote.source === "matrix"
-                      ? quote.expires
-                        ? `Expires ${formatDate(quote.expires)}`
-                        : "No expiry"
-                      : formatDate(quote.order_date)}
+                    {dateCell(quote)}
+                    {quote.expired_break_qty != null ? (
+                      <span className="ml-2 font-sans text-amber-800">
+                        qty {quote.expired_break_qty} break expired {formatDate(quote.expired_break_date)}
+                      </span>
+                    ) : null}
                   </td>
                   {pickLabel && onPick ? (
                     <td>
                       <Button
                         type="button"
                         size="sm"
-                        disabled={disabled}
+                        disabled={disabled || quote.expired}
                         onClick={() => {
                           onPick?.(formatUsd(quote.unit_price));
                           onAfterPick?.();
@@ -182,7 +199,8 @@ export function PriceLookup({
                     </td>
                   ) : null}
                 </tr>
-              ))}
+                );
+              })}
             </tbody>
           </table>
         </div>

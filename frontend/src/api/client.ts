@@ -15,6 +15,7 @@ import type {
   PoDetail,
   PoDraft,
   PoListResponse,
+  MatrixPriceCheck,
   PriceLookupResponse,
   PriceMatrixPayload,
   PriceQuote,
@@ -181,6 +182,16 @@ export const api = {
       quantity: String(quantity),
     });
     return request<PriceQuote | null>(`/api/shopkeeper/prices/suggest?${params.toString()}`);
+  },
+  checkMatrixPrice(customerNumber: string, partNumber: string, partRevision: string, quantity: number, unitPrice: string) {
+    const params = new URLSearchParams({
+      customer_number: customerNumber,
+      part_number: partNumber,
+      part_revision: partRevision,
+      quantity: String(quantity),
+      unit_price: unitPrice,
+    });
+    return request<MatrixPriceCheck | null>(`/api/shopkeeper/prices/check?${params.toString()}`);
   },
   listShopKeeperPurchaseOrders(params: URLSearchParams) {
     return request<ShopKeeperPoListResponse>(`/api/shopkeeper/purchase-orders?${params.toString()}`);

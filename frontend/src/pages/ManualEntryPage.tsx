@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from "react-router-dom";
 import { api } from "@/api/client";
 import { CopyPoSummaryButton } from "@/components/po/CopyPoSummaryButton";
 import { CustomerMatchSection } from "@/components/po/CustomerMatch";
+import { MatrixPriceWarning } from "@/components/po/MatrixPriceWarning";
 import { PartMatchSection } from "@/components/po/PartMatch";
 import { PoHeaderForm } from "@/components/po/PoHeaderForm";
 import { PriceLookup } from "@/components/po/PriceLookup";
@@ -672,6 +673,13 @@ function ManualLineCard({
               onFocus={(event) => event.currentTarget.select()}
             />
             {priceNote ? <p className="text-xs text-accent-text">From {priceNote}</p> : null}
+            <MatrixPriceWarning
+              customer={line?.resolved_customer_code || pickedCustomerNumber}
+              part={line?.resolved_part_number || (pickedPmLinkId != null ? item.customer_part_number : null)}
+              rev={line?.resolved_part_revision || (pickedPmLinkId != null ? item.revision : null)}
+              quantity={item.quantity}
+              price={item.unit_price}
+            />
           </Field>
           <Field label="Total">
             <Input
