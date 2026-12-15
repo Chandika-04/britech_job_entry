@@ -4,7 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from app.config import get_settings
-from app.exceptions import AppError
+from app.exceptions import AppError, job_on_shipper_error
 from app.services.shopkeeper.lookup import (
     LOOKUP_LIMIT,
     field_min_len,
@@ -222,110 +222,13 @@ def _as_bool(value: object) -> bool:
     return bool(value) if value is not None else False
 
 
-def _is_fk_conflict(exc: Exception) -> bool:
-    text = str(exc)
-    return "(547)" in text or "REFERENCE constraint" in text
-
-
-def _has_row(cur, sql: str, *params) -> bool:
-    return cur.execute(sql, params).fetchone() is not None
-
-
-def _object_exists(cur, name: str) -> bool:
-    row = cur.execute("SELECT OBJECT_ID(?)", name).fetchone()
-    return bool(row and row[0])
-
-
-def _column_names(cur, table: str) -> set[str]:
+def _job_shippers(cur, job_number: str) -> list[str]:
+    """Shipper numbers the job's ship lines (JobShip) are on."""
     rows = cur.execute(
-        "SELECT name FROM sys.columns WHERE object_id = OBJECT_ID(?)",
-        table,
-    ).fetchall()
-    return {str(row[0]) for row in rows}
-
-
-def _delete_blocked(cur, job_number: str) -> str | None:
-    job = cur.execute(
-        "SELECT ID, COALESCE(Jb_Locked, 0) FROM dbo.Jobs WHERE Jb_Job_Num = ?",
-        job_number,
-    ).fetchone()
-    if job is None:
-        return f"ShopKeeper job {job_number} was not found."
-    if job[1]:
-        return f"Job {job_number} is locked in ShopKeeper."
-    ship = cur.execute(
-        """
-        SELECT Sh_Ship_Num, COALESCE(Sh_Qty_Shipped, 0)
-        FROM dbo.JobShip
-        WHERE Sh_Job_Num = ?
-        """,
+        "SELECT DISTINCT Sh_Ship_Num FROM dbo.JobShip WHERE Sh_Job_Num = ? AND Sh_Ship_Num IS NOT NULL",
         job_number,
     ).fetchall()
-    for ship_num, qty_shipped in ship:
-        attached = str(ship_num).strip() if ship_num else ""
-        if attached:
-            return (
-                f"Job {job_number} is on shipper {attached}. "
-                "Unlink it in ShopKeeper first; this app cannot unlink a shipper."
-            )
-        if qty_shipped:
-            return f"Job {job_number} has shipped quantity and cannot be deleted."
-    if _has_row(
-        cur,
-        "SELECT 1 FROM dbo.JobRelease WHERE Jr_JobNum = ? AND COALESCE(Jr_TravelerPrinted, 0) <> 0",
-        job_number,
-    ):
-        return f"Job {job_number} has a printed traveler and cannot be deleted."
-    if _has_row(
-        cur,
-        """
-        SELECT 1 FROM dbo.OpStatus os
-        WHERE os.Os_JobNum = ?
-          AND (
-            EXISTS (SELECT 1 FROM dbo.ScheduledOps WHERE SchO_OSId = os.Os_ID)
-            OR EXISTS (SELECT 1 FROM dbo.TimeCard WHERE Tc_Os_ID = os.Os_ID)
-            OR EXISTS (SELECT 1 FROM dbo.TimeClock WHERE Tk_OsID = os.Os_ID)
-            OR EXISTS (SELECT 1 FROM dbo.QcInspectLog WHERE QcL_OpStatusLinkID = os.Os_ID)
-          )
-        """,
-        job_number,
-    ):
-        return f"Job {job_number} has time, schedule, or inspection records and cannot be deleted."
-    if _object_exists(cur, "dbo.Kit") and _has_row(
-        cur,
-        "SELECT 1 FROM dbo.Kit WHERE Kit_JobNum = ? AND COALESCE(Kit_KittedQty, 0) > 0",
-        job_number,
-    ):
-        return f"Job {job_number} has kitted quantity and cannot be deleted."
-    if _object_exists(cur, "dbo.[Purchase Order LineItems]") and _has_row(
-        cur,
-        "SELECT 1 FROM dbo.[Purchase Order LineItems] WHERE Pol_JobNum = ?",
-        job_number,
-    ):
-        return f"Job {job_number} is on a ShopKeeper purchase order line and cannot be deleted."
-    if _object_exists(cur, "dbo.JobShipSerialNumbers"):
-        serial_cols = _column_names(cur, "dbo.JobShipSerialNumbers")
-        has_serials = False
-        if "Jssn_JobNum" in serial_cols:
-            has_serials = _has_row(
-                cur,
-                "SELECT 1 FROM dbo.JobShipSerialNumbers WHERE Jssn_JobNum = ?",
-                job_number,
-            )
-        if not has_serials and "Jssn_ShID" in serial_cols:
-            has_serials = _has_row(
-                cur,
-                """
-                SELECT 1 FROM dbo.JobShipSerialNumbers sns
-                JOIN dbo.JobShip js ON js.Sh_ID = sns.Jssn_ShID
-                WHERE js.Sh_Job_Num = ?
-                """,
-                job_number,
-            )
-        if has_serials:
-            return f"Job {job_number} has serial numbers and cannot be deleted."
-    return None
-
+    return sorted({str(row[0]).strip() for row in rows if row[0] and str(row[0]).strip()})
 
 def _as_date(value: object) -> date | None:
     if value is None:
@@ -652,30 +555,27 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
         finally:
             conn.close()
 
-    def delete_job(self, job_number: str) -> None:
+    def delete_job(self, job_number: str, unlink_shipper: bool = False) -> None:
         conn, _ = self._connect()
         try:
             cur = conn.cursor()
-            blocked = _delete_blocked(cur, job_number)
-            if blocked:
-                status = 404 if "was not found" in blocked else 409
-                raise AppError(blocked, status_code=status)
             job_id = cur.execute("SELECT ID FROM dbo.Jobs WHERE Jb_Job_Num = ?", job_number).fetchone()
             if job_id is None:
                 raise AppError(f"ShopKeeper job {job_number} was not found.", status_code=404)
+            shippers = _job_shippers(cur, job_number)
+            if shippers and not unlink_shipper:
+                raise job_on_shipper_error(job_number, ", ".join(shippers))
+            # Schedule entries are useless without the job's operations. Time cards, clock entries, QC logs,
+            # kits, purchase-order lines and serials are kept as history.
+            cur.execute(
+                "DELETE FROM dbo.ScheduledOps WHERE SchO_OSId IN (SELECT Os_ID FROM dbo.OpStatus WHERE Os_JobNum = ?)",
+                job_number,
+            )
             cur.execute("DELETE FROM dbo.OpStatus WHERE Os_JobNum = ?", job_number)
             cur.execute("DELETE FROM dbo.JobRelease WHERE Jr_JobNum = ?", job_number)
-            try:
-                cur.execute("DELETE FROM dbo.Jobs WHERE ID = ?", job_id[0])
-            except Exception as exc:
-                if not _is_fk_conflict(exc):
-                    raise
-                conn.rollback()
-                cur.execute("DELETE FROM dbo.OpStatus WHERE Os_JobNum = ?", job_number)
-                cur.execute("DELETE FROM dbo.JobRelease WHERE Jr_JobNum = ?", job_number)
-                cur.execute("DELETE FROM dbo.JobShip WHERE Sh_Job_Num = ?", job_number)
-                cur.execute("DELETE FROM dbo.Jobs WHERE ID = ?", job_id[0])
-            conn.commit()
+            # Deleting the ship lines also takes the job off its shipper; the shipper header stays.
+            cur.execute("DELETE FROM dbo.JobShip WHERE Sh_Job_Num = ?", job_number)
+            cur.execute("DELETE FROM dbo.Jobs WHERE ID = ?", job_id[0])
             cur.execute(
                 "INSERT INTO dbo.LockInfo (Lk_Form, Lk_ID, Lk_Date, Lk_Initials, Lk_Comment) VALUES (?, ?, ?, ?, ?)",
                 "Jobs",

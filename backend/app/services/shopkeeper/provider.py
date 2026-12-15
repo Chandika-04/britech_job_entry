@@ -49,7 +49,13 @@ class ShopKeeperProvider(Protocol):
 
     def create_job(self, payload: JobWritePayload) -> str: ...
 
-    def delete_job(self, job_number: str) -> None: ...
+    def delete_job(self, job_number: str, unlink_shipper: bool = False) -> None:
+        """Delete the job and its operations, schedule entries, releases and ship lines.
+
+        Refused only when the job is on a shipper and unlink_shipper is false (AppError code
+        "job_on_shipper"); with it, the job just leaves the shipper (the shipper itself stays).
+        """
+        ...
 
     def find_shipper_for_jobs(self, job_numbers: list[str]) -> str | None: ...
 

@@ -5,7 +5,7 @@ from datetime import date
 from decimal import Decimal
 
 from app.config import get_settings
-from app.exceptions import AppError, ConflictError
+from app.exceptions import AppError, ConflictError, job_on_shipper_error
 from app.services.shopkeeper.lookup import (
     LOOKUP_LIMIT,
     _job_recency_key,
@@ -568,46 +568,27 @@ class FakeShopKeeper:
             raise RuntimeError("Failed after ShopKeeper commit")
         return job_num
 
-    def delete_job(self, job_number: str) -> None:
+    def delete_job(self, job_number: str, unlink_shipper: bool = False) -> None:
         self.current_database()
         number = (job_number or "").strip()
         detail = self.job_details.get(number)
         record = next((row for row in self.job_records if row.job_number == number), None)
         if detail is None and record is None:
             raise AppError(f"ShopKeeper job {number} was not found.", status_code=404)
-        if number in self.locked_jobs:
-            raise AppError(f"Job {number} is locked in ShopKeeper.", status_code=409)
         ship_num = self.job_to_ship.get(number)
-        if ship_num:
-            raise AppError(
-                f"Job {number} is on shipper {ship_num}. "
-                "Unlink it in ShopKeeper first; this app cannot unlink a shipper.",
-                status_code=409,
-            )
-        if self.ship_qty.get(number):
-            raise AppError(f"Job {number} has shipped quantity and cannot be deleted.", status_code=409)
-        if number in self.traveler_printed or (detail is not None and detail.traveler_printed):
-            raise AppError(f"Job {number} has a printed traveler and cannot be deleted.", status_code=409)
-        if any(row.id in self.op_children for row in self.job_ops.get(number, []) if row.id is not None):
-            raise AppError(
-                f"Job {number} has time, schedule, or inspection records and cannot be deleted.",
-                status_code=409,
-            )
-        if self.kitted_qty.get(number, 0) > 0:
-            raise AppError(f"Job {number} has kitted quantity and cannot be deleted.", status_code=409)
-        if number in self.po_line_jobs:
-            raise AppError(
-                f"Job {number} is on a ShopKeeper purchase order line and cannot be deleted.",
-                status_code=409,
-            )
-        if number in self.serial_jobs:
-            raise AppError(f"Job {number} has serial numbers and cannot be deleted.", status_code=409)
+        if ship_num and not unlink_shipper:
+            raise job_on_shipper_error(number, ship_num)
+        # Locked, printed, shipped, timed, kitted, on a PO line or with serials: deleted anyway (like the
+        # SQL Server provider). Schedule entries go with the job; other linked history stays.
         self.jobs = [row for row in self.jobs if row[2] != number]
         self.job_records = [row for row in self.job_records if row.job_number != number]
         self.job_ops.pop(number, None)
         self.job_details.pop(number, None)
         self.job_to_ship.pop(number, None)
         self.ship_qty.pop(number, None)
+        for _, shipper_jobs in self.shippers:  # off its shipper; the (possibly empty) shipper stays
+            if number in shipper_jobs:
+                shipper_jobs.remove(number)
         self.traveler_printed.discard(number)
         self.price_history = [row for row in self.price_history if row.job_number != number]
         self.lock_info.append(("Jobs", number, "AUTO", "Delete Job"))

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft } from "lucide-react";
 
-import { api } from "@/api/client";
+import { api, deleteJobAskingAboutShipper } from "@/api/client";
 import { OperationsEditor } from "@/components/po/OperationsEditor";
 import { PartImageCard } from "@/components/po/PartImageCard";
 import { PrintJobDialog } from "@/components/po/PrintJobDialog";
@@ -369,8 +369,8 @@ export function JobPage() {
               <details className="rounded-md border border-rule px-3 py-2 text-xs text-muted">
                 <summary className="cursor-pointer font-semibold">Office only — delete job</summary>
                 <p className="mt-2">
-                  Deletes the ShopKeeper job the same way ShopKeeper Delete Job does, then clears it from this app.
-                  Refused if the job is on a shipper, locked, kitted, timed, traveler-printed, or has serials.
+                  Deletes the ShopKeeper job, its operations and schedule entries, then clears it from this app. If
+                  the job is on a shipper you're asked whether to take it off the shipper and delete it.
                 </p>
                 <Button
                   className="mt-2"
@@ -382,7 +382,7 @@ export function JobPage() {
                       return;
                     }
                     void run(async () => {
-                      await api.deleteShopKeeperJob(jobNumber);
+                      await deleteJobAskingAboutShipper((unlink) => api.deleteShopKeeperJob(jobNumber, unlink));
                       navigate(backTo);
                     }, "ShopKeeper job deleted.");
                   }}

@@ -31,36 +31,60 @@ const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.repl
 
 export class ApiError extends Error {
   status: number;
+  /** Stable name for errors the UI acts on, e.g. "job_on_shipper". */
+  code: string | null;
 
-  constructor(message: string, status: number) {
+  constructor(message: string, status: number, code: string | null = null) {
     super(message);
     this.status = status;
+    this.code = code;
+  }
+}
+
+/** Delete refused because the job is on a shipper; retry with unlinkShipper to take it off and delete. */
+export function isJobOnShipper(error: unknown): error is ApiError {
+  return error instanceof ApiError && error.code === "job_on_shipper";
+}
+
+/**
+ * Runs a job delete; if the job is on a shipper, asks (browser confirm) whether to take it off the shipper
+ * and delete it, and retries with unlink on yes. "No" ends with an error saying nothing was deleted.
+ */
+export async function deleteJobAskingAboutShipper<T>(run: (unlinkShipper: boolean) => Promise<T>): Promise<T> {
+  try {
+    return await run(false);
+  } catch (err) {
+    if (!isJobOnShipper(err)) throw err;
+    if (!window.confirm(`${err.message} The shipper itself stays in ShopKeeper with its other jobs.`)) {
+      throw new Error("Job not deleted. It is still on its shipper.");
+    }
+    return run(true);
   }
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const response = await fetch(`${API_BASE}${path}`, init);
   if (!response.ok) {
-    throw new ApiError(await errorMessage(response), response.status);
+    throw await apiError(response);
   }
   if (response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }
 
-async function errorMessage(response: Response): Promise<string> {
+async function apiError(response: Response): Promise<ApiError> {
   try {
-    const body = (await response.json()) as { detail?: string };
-    if (body.detail) return body.detail;
+    const body = (await response.json()) as { detail?: string; code?: string };
+    if (body.detail) return new ApiError(body.detail, response.status, body.code ?? null);
   } catch {
     // keep default
   }
-  return "Something went wrong. Please try again.";
+  return new ApiError("Something went wrong. Please try again.", response.status);
 }
 
 async function requestPdf(path: string, init?: RequestInit): Promise<Blob> {
   const response = await fetch(`${API_BASE}${path}`, init);
   if (!response.ok) {
-    throw new ApiError(await errorMessage(response), response.status);
+    throw await apiError(response);
   }
   return response.blob();
 }
@@ -256,11 +280,14 @@ export const api = {
   getJob(jobNumber: string) {
     return request<JobPage>(`/api/jobs/${encodeURIComponent(jobNumber)}`);
   },
-  deleteShopKeeperJob(jobNumber: string) {
-    return request<void>(`/api/jobs/${encodeURIComponent(jobNumber)}`, { method: "DELETE" });
+  /** unlinkShipper takes the job off its shipper first; without it a job on a shipper is refused (isJobOnShipper). */
+  deleteShopKeeperJob(jobNumber: string, unlinkShipper = false) {
+    const query = unlinkShipper ? "?unlink_shipper=true" : "";
+    return request<void>(`/api/jobs/${encodeURIComponent(jobNumber)}${query}`, { method: "DELETE" });
   },
-  deleteShopKeeperJobForLine(poId: number | string, lineId: number | string) {
-    return request<PoDetail>(`/api/po/${poId}/lines/${lineId}/delete-shopkeeper-job`, { method: "POST" });
+  deleteShopKeeperJobForLine(poId: number | string, lineId: number | string, unlinkShipper = false) {
+    const query = unlinkShipper ? "?unlink_shipper=true" : "";
+    return request<PoDetail>(`/api/po/${poId}/lines/${lineId}/delete-shopkeeper-job${query}`, { method: "POST" });
   },
   saveJob(jobNumber: string, payload: JobHeaderPayload) {
     return request<JobPage>(`/api/jobs/${encodeURIComponent(jobNumber)}`, {

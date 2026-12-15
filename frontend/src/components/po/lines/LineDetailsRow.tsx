@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-import { api } from "@/api/client";
+import { api, isJobOnShipper } from "@/api/client";
 import { PartImageCard } from "@/components/po/PartImageCard";
 import { MatrixPriceWarning } from "@/components/po/MatrixPriceWarning";
 import { PriceLookup } from "@/components/po/PriceLookup";
@@ -77,11 +77,14 @@ export function LineDetailsBody({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [deleteBusy, setDeleteBusy] = useState(false);
+  // Set when ShopKeeper says the job is on a shipper: the question to ask before unlinking and deleting.
+  const [shipperAsk, setShipperAsk] = useState<string | null>(null);
   const [savedNote, setSavedNote] = useState(false);
 
   useEffect(() => {
     setDeleteOpen(false);
     setDeleteError(null);
+    setShipperAsk(null);
     setSavedNote(false);
   }, [line?.id]);
 
@@ -401,25 +404,38 @@ export function LineDetailsBody({
         if (ok) setSavedNote(true);
         return ok;
       }}
+      shipperAsk={shipperAsk}
       onDeleteAsk={() => {
         setDeleteOpen(true);
         setDeleteError(null);
+        setShipperAsk(null);
       }}
       onDeleteCancel={() => {
         setDeleteOpen(false);
         setDeleteError(null);
+        setShipperAsk(null);
       }}
       onDeleteConfirm={() => {
+        const unlink = shipperAsk !== null; // second click, after the shipper question
         setDeleteBusy(true);
         setDeleteError(null);
         api
-          .deleteShopKeeperJobForLine(po.id, line.id)
+          .deleteShopKeeperJobForLine(po.id, line.id, unlink)
           .then((result) => {
             onChangePo?.(result);
-            onNotice?.("ShopKeeper job deleted. You can create a new job.");
+            onNotice?.(
+              unlink
+                ? "Job removed from its shipper and deleted. You can create a new job."
+                : "ShopKeeper job deleted. You can create a new job.",
+            );
             setDeleteOpen(false);
+            setShipperAsk(null);
           })
           .catch((err: unknown) => {
+            if (isJobOnShipper(err)) {
+              setShipperAsk(err.message);
+              return;
+            }
             setDeleteError(err instanceof Error ? err.message : "Unable to delete this job.");
           })
           .finally(() => setDeleteBusy(false));
@@ -485,6 +501,7 @@ function MiniJob({
   deleteOpen,
   deleteError,
   deleteBusy,
+  shipperAsk,
   jobDirty,
   savedNote,
   onUpdate,
@@ -507,6 +524,8 @@ function MiniJob({
   deleteOpen: boolean;
   deleteError: string | null;
   deleteBusy: boolean;
+  /** The job is on a shipper: this question replaces the normal one and Confirm unlinks it too. */
+  shipperAsk: string | null;
   jobDirty: boolean;
   savedNote: boolean;
   onUpdate: (field: keyof LineItemDraft, value: string) => void;
@@ -680,10 +699,16 @@ function MiniJob({
       </div>
       {deleteOpen ? (
         <div className="space-y-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-[13px] text-red-900">
-          <p>
-            Delete job {jobNumber} from ShopKeeper? This removes the job itself, not just this app's link to it, and
-            can't be undone.
-          </p>
+          {shipperAsk ? (
+            <p>
+              {shipperAsk} The shipper itself stays in ShopKeeper with its other jobs. This can't be undone.
+            </p>
+          ) : (
+            <p>
+              Delete job {jobNumber} from ShopKeeper? This removes the job itself, not just this app's link to it, and
+              can't be undone.
+            </p>
+          )}
           {deleteError ? <p className="text-red-800">{deleteError}</p> : null}
           <div className="flex gap-2">
             <Button type="button" variant="outline" size="sm" disabled={deleteBusy} onClick={onDeleteCancel}>
@@ -696,7 +721,7 @@ function MiniJob({
               className="border-transparent bg-[#b42318] text-white hover:bg-[#9a1d14]"
               onClick={onDeleteConfirm}
             >
-              Delete job
+              {shipperAsk ? "Remove from shipper and delete" : "Delete job"}
             </Button>
           </div>
         </div>

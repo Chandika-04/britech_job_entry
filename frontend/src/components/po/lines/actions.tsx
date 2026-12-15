@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
-import { api } from "@/api/client";
+import { api, deleteJobAskingAboutShipper } from "@/api/client";
 import { createLineJob, useCreateIssueDialog } from "@/components/po/lines/createIssues";
 import { PartMatchSection } from "@/components/po/PartMatch";
 import { Badge } from "@/components/ui/badge";
@@ -303,8 +303,8 @@ export function LineDetail({
         <details className="rounded-md border border-rule px-3 py-2 text-xs text-muted">
           <summary className="cursor-pointer font-semibold">Office only — delete job</summary>
           <p className="mt-2">
-            Deletes the ShopKeeper job the same way ShopKeeper Delete Job does, then clears it from this app. Refused if
-            the job is on a shipper, locked, kitted, timed, traveler-printed, or has serials.
+            Deletes the ShopKeeper job, its operations and schedule entries, then clears it from this app. If the job is
+            on a shipper you're asked whether to take it off the shipper and delete it.
           </p>
           <Button
             className="mt-2"
@@ -321,7 +321,7 @@ export function LineDetail({
               }
               return onRun(
                 line.id,
-                () => api.deleteShopKeeperJobForLine(po.id, line.id),
+                () => deleteJobAskingAboutShipper((unlink) => api.deleteShopKeeperJobForLine(po.id, line.id, unlink)),
                 "ShopKeeper job deleted. You can create a new job.",
               );
             }}

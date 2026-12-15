@@ -8,7 +8,7 @@ from decimal import Decimal, InvalidOperation
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.exceptions import AppError, ConflictError, NotFoundError
+from app.exceptions import JOB_ON_SHIPPER, AppError, ConflictError, NotFoundError
 from app.models.customer_alias import CustomerAlias
 from app.models.erp_write_audit import ErpWriteAudit
 from app.models.po_line_item import PoLineItem
@@ -496,7 +496,13 @@ def delete_shopkeeper_job(
     db: Session,
     job_number: str,
     provider: ShopKeeperProvider | None = None,
+    unlink_shipper: bool = False,
 ) -> PoLineItem | None:
+    """Delete the job in ShopKeeper and reset its app line (if any) so it can be created again.
+
+    A job on a shipper is refused (code "job_on_shipper") unless unlink_shipper is set, which takes it off
+    the shipper first. A job already gone from ShopKeeper just clears its line.
+    """
     provider = provider or get_shopkeeper_provider()
     number = (job_number or "").strip()
     if not number:
@@ -506,7 +512,7 @@ def delete_shopkeeper_job(
     database_name: str | None = None
     try:
         database_name = provider.current_database()
-        provider.delete_job(number)
+        provider.delete_job(number, unlink_shipper=unlink_shipper)
     except AppError as exc:
         if exc.status_code == 404 and found is not None:
             # Already deleted directly in ShopKeeper: nothing to delete there, so just clear the line
@@ -523,7 +529,7 @@ def delete_shopkeeper_job(
                 error=f"Job {number} was already gone from ShopKeeper; cleared it from this app.",
             )
             return reset_erp(db, po, line, f"ShopKeeper job {number} was already deleted in ShopKeeper.")
-        if found is not None:
+        if found is not None and exc.code != JOB_ON_SHIPPER:  # on a shipper: a question, not a failure
             po, line = found
             _write_audit(
                 db,
@@ -546,6 +552,7 @@ def delete_shopkeeper_job(
         "success",
         job_number=number,
         database_name=database_name,
+        error=f"Removed from shipper {line.erp_shipper_number} first." if unlink_shipper and line.erp_shipper_number else None,
     )
     return reset_erp(db, po, line, f"Deleted ShopKeeper job {number}.")
 
@@ -555,10 +562,11 @@ def delete_shopkeeper_job_for_line(
     po: PoRequest,
     line: PoLineItem,
     provider: ShopKeeperProvider | None = None,
+    unlink_shipper: bool = False,
 ) -> PoLineItem:
     if line.erp_status != "created" or not line.erp_job_number:
         raise ConflictError("This line has no ShopKeeper job to delete.")
-    deleted = delete_shopkeeper_job(db, line.erp_job_number, provider)
+    deleted = delete_shopkeeper_job(db, line.erp_job_number, provider, unlink_shipper=unlink_shipper)
     return deleted if deleted is not None else line
 
 

@@ -565,32 +565,64 @@ def test_delete_job_already_deleted_in_shopkeeper_clears_line(db, settings):
         delete_shopkeeper_job(db, "999999", fake)
 
 
-def test_delete_shopkeeper_job_refuses_shipper(db, settings):
+def test_delete_job_on_shipper_asks_then_unlinks(db, settings):
     fake = FakeShopKeeper.reset_shared()
+    from app.exceptions import JOB_ON_SHIPPER
     from app.services.shopkeeper.writer import create_shipper_for_po
 
     po = _create_all_jobs(db, _ready_all_lines(db, settings, fake), fake)
     po = create_shipper_for_po(db, po, fake, prepared_by="CR")
-    line = po.line_items[0]
-    job = line.erp_job_number
-    with pytest.raises(AppError, match="shipper"):
+    line, other = po.line_items[0], po.line_items[1]
+    job, ship = line.erp_job_number, po.shipper_number
+    with pytest.raises(AppError, match=f"on shipper {ship}") as refused:
         delete_shopkeeper_job(db, job, fake)
+    assert refused.value.code == JOB_ON_SHIPPER and refused.value.status_code == 409
     db.refresh(line)
-    assert line.erp_status == "created"
-    assert line.erp_job_number == job
-    assert fake.get_job_page(job) is not None
+    assert line.erp_status == "created" and fake.get_job_page(job) is not None
+    assert not db.query(ErpWriteAudit).filter_by(line_item_id=line.id, action="delete_job").count()
+
+    delete_shopkeeper_job(db, job, fake, unlink_shipper=True)
+    db.commit()
+    db.refresh(line)
+    assert line.erp_status == "ready" and line.erp_job_number is None and line.erp_shipper_number is None
+    assert fake.get_job_page(job) is None
+    ship_jobs = dict(fake.shippers)[ship]
+    assert job not in ship_jobs and other.erp_job_number in ship_jobs  # the shipper and its other jobs stay
+    assert fake.job_to_ship[other.erp_job_number] == ship
 
 
-def test_delete_shopkeeper_job_refuses_printed_traveler(db, settings):
+def test_delete_job_ignores_other_shopkeeper_records(db, settings):
     fake = FakeShopKeeper.reset_shared()
     po, line = _ready_line(db, settings, fake=fake)
     line = create_job_for_line(db, po, line, fake)
     job = line.erp_job_number
     fake.mark_traveler_printed(job)
-    with pytest.raises(AppError, match="printed traveler"):
-        delete_shopkeeper_job(db, job, fake)
-    assert fake.get_job_page(job) is not None
-    assert line.erp_status == "created"
+    fake.locked_jobs.add(job)
+    fake.kitted_qty[job] = 2
+    fake.po_line_jobs.add(job)
+    fake.serial_jobs.add(job)
+    fake.op_children.update(row.id for row in fake.job_ops.get(job, []) if row.id is not None)
+    delete_shopkeeper_job(db, job, fake)
+    db.commit()
+    db.refresh(line)
+    assert fake.get_job_page(job) is None
+    assert line.erp_status == "ready"
+
+
+def test_delete_job_on_shipper_via_api(client, db, settings):
+    fake = FakeShopKeeper.reset_shared()
+    from app.services.shopkeeper.writer import create_shipper_for_po
+
+    po = _create_all_jobs(db, _ready_all_lines(db, settings, fake), fake)
+    po = create_shipper_for_po(db, po, fake, prepared_by="CR")
+    db.commit()
+    line_id, job = po.line_items[0].id, po.line_items[0].erp_job_number
+    url = f"/api/po/{po.id}/lines/{line_id}/delete-shopkeeper-job"
+    refused = client.post(url)
+    assert refused.status_code == 409 and refused.json()["code"] == "job_on_shipper"
+    deleted = client.post(url, params={"unlink_shipper": "true"})
+    assert deleted.status_code == 200
+    assert fake.get_job_page(job) is None
 
 
 def test_lookup_and_create_via_api(client, db, settings):

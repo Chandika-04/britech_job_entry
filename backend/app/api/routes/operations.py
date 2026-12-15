@@ -96,9 +96,9 @@ def job_page(job_number: str, db: Session = Depends(get_db)) -> JobPageOut:
 
 
 @router.delete("/jobs/{job_number}", status_code=204)
-def job_delete(job_number: str, db: Session = Depends(get_db)) -> None:
+def job_delete(job_number: str, unlink_shipper: bool = Query(False), db: Session = Depends(get_db)) -> None:
     try:
-        delete_shopkeeper_job(db, job_number)
+        delete_shopkeeper_job(db, job_number, unlink_shipper=unlink_shipper)
     except AppError:
         db.commit()
         raise

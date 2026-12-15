@@ -355,13 +355,17 @@ def line_reset_erp(
 
 
 @router.post("/po/{po_id}/lines/{line_id}/delete-shopkeeper-job", response_model=PoDetail)
-def line_delete_shopkeeper_job(po_id: int, line_id: int, db: Session = Depends(get_db)) -> PoDetail:
-    from app.exceptions import AppError
-
+def line_delete_shopkeeper_job(
+    po_id: int,
+    line_id: int,
+    unlink_shipper: bool = Query(False),
+    db: Session = Depends(get_db),
+) -> PoDetail:
+    """unlink_shipper: take the job off its shipper and delete it (otherwise 409, code job_on_shipper)."""
     po = get_po(db, po_id)
     line = get_line(po, line_id)
     try:
-        delete_shopkeeper_job_for_line(db, po, line)
+        delete_shopkeeper_job_for_line(db, po, line, unlink_shipper=unlink_shipper)
     except AppError:
         db.commit()
         raise
