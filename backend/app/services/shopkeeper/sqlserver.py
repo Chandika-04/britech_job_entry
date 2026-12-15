@@ -17,9 +17,11 @@ from app.services.shopkeeper.lookup import (
     pick_matrix_revision,
     sort_price_history,
 )
+from app.services.shopkeeper.ops_util import rowversion_bytes, rowversion_hex
 from app.services.shopkeeper.sqlserver_ops import SqlServerOpsMixin
 from app.services.shopkeeper.types import (
     CustomerRecord,
+    CustomerWrite,
     JobWritePayload,
     PartRecord,
     PriceQuote,
@@ -42,7 +44,7 @@ CUSTOMER_COLUMNS = """
 SELECT [Customer Number], Company, [Customer Record Type], [Bill To Customer Number],
        COALESCE(Active, 1), COALESCE(CreditHold, 0), [Payment Terms], [Shipped Via],
        LEFT(Salesman, 20), COALESCE(Cus_CertDefault, 0), COALESCE(Cus_TaxableDefault, 0),
-       Cus_TaxCodeDefault, Street, Suite, City, State, [Zip/Postal Code], Country
+       Cus_TaxCodeDefault, Street, Suite, City, State, [Zip/Postal Code], Country, SSMA_TimeStamp
 FROM dbo.Customers
 """
 
@@ -276,7 +278,14 @@ def _row_to_customer(row) -> CustomerRecord:
         state=_as_optional_str(row[15]),
         postal_code=_as_optional_str(row[16]),
         country=_as_optional_str(row[17]),
+        rowversion=rowversion_hex(row[18]) if len(row) > 18 else None,
     )
+
+
+def _text_or_null(value: str | None) -> str | None:
+    """ShopKeeper's Customers columns refuse empty strings: blank is stored as NULL."""
+    text = (value or "").strip()
+    return text or None
 
 
 def _row_to_part(row) -> PartRecord:
@@ -367,6 +376,124 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                 code,
             ).fetchall()
             return [_row_to_customer(row) for row in rows]
+        finally:
+            conn.close()
+
+    def _customer_log(self, cur, customer_number: str, comment: str) -> None:
+        # ShopKeeper logs its own customer edits as LockInfo form "Customer".
+        cur.execute(
+            "INSERT INTO dbo.LockInfo (Lk_Form, Lk_ID, Lk_Date, Lk_Initials, Lk_Comment) VALUES (?, ?, ?, ?, ?)",
+            "Customer",
+            customer_number,
+            datetime.now(),
+            "AUTO",
+            comment,
+        )
+
+    def update_customer(self, customer_number: str, payload: CustomerWrite, rowversion: str | None) -> None:
+        conn, _ = self._connect()
+        try:
+            cur = conn.cursor()
+            row = cur.execute(
+                """SELECT [Customer Number], SSMA_TimeStamp FROM dbo.Customers
+                   WHERE [Customer Number] = ? AND [Customer Record Type] IN (N'Both', N'Bill To')""",
+                customer_number,
+            ).fetchone()
+            if row is None:
+                raise AppError(f"Customer {customer_number} was not found in ShopKeeper.", status_code=404)
+            expected = rowversion_bytes(rowversion) if rowversion else row[1]
+            cur.execute(
+                """
+                UPDATE dbo.Customers
+                SET Company = ?, Street = ?, Suite = ?, City = ?, State = ?, [Zip/Postal Code] = ?, Country = ?,
+                    Cus_CertDefault = ?
+                WHERE [Customer Number] = ? AND [Customer Record Type] IN (N'Both', N'Bill To')
+                  AND SSMA_TimeStamp = ?
+                """,
+                _text_or_null(payload.company),
+                _text_or_null(payload.street),
+                _text_or_null(payload.suite),
+                _text_or_null(payload.city),
+                _text_or_null(payload.state),
+                _text_or_null(payload.postal_code),
+                _text_or_null(payload.country),
+                bool(payload.cert_default),
+                row[0],
+                expected,
+            )
+            if cur.rowcount != 1:
+                raise AppError(
+                    "This customer was changed in ShopKeeper since you opened it. Reload and try again.",
+                    status_code=409,
+                )
+            self._customer_log(cur, str(row[0]).strip(), "Edit via Automation")
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+    def create_customer(self, customer_number: str, payload: CustomerWrite) -> None:
+        conn, _ = self._connect()
+        try:
+            cur = conn.cursor()
+            if cur.execute(
+                "SELECT 1 FROM dbo.Customers WHERE [Customer Number] = ?", customer_number
+            ).fetchone():
+                raise AppError(f"Customer code {customer_number} is already used in ShopKeeper.", status_code=409)
+            # Defaults match what ShopKeeper holds for its existing customers: record type Both, active,
+            # sales tax codes N/A, new job/SO taxable code "non", yes/no flags off, amounts and percents 0.
+            cur.execute(
+                """
+                INSERT INTO dbo.Customers (
+                    [Customer Number], Active, [Customer Record Type], Company,
+                    Street, Suite, City, State, [Zip/Postal Code], Country, [Payment Terms],
+                    [Sales Tax Code], [Sales Tax2 Code], Cus_TaxCodeDefault,
+                    CreditHold, [Tax Exempt], [Finance Charges], Cus_CertDefault, Cus_TaxableDefault,
+                    Cus_ShowCustPOonLbl, Cus_TraceReq,
+                    [Credit Limit], [Discount Percent], [Markup Percent], [Credit Balance], [Current Balance],
+                    Cus_OtherChargeAmt, Cus_DaysToShip, [Finance Charge Pct]
+                ) VALUES (
+                    ?, 1, N'Both', ?,
+                    ?, ?, ?, ?, ?, ?, ?,
+                    N'N/A', N'N/A', N'non',
+                    0, 0, 0, ?, 0,
+                    0, 0,
+                    0, 0, 0, 0, 0,
+                    0, 0, 0
+                )
+                """,
+                customer_number,
+                _text_or_null(payload.company),
+                _text_or_null(payload.street),
+                _text_or_null(payload.suite),
+                _text_or_null(payload.city),
+                _text_or_null(payload.state),
+                _text_or_null(payload.postal_code),
+                _text_or_null(payload.country),
+                _text_or_null(payload.payment_terms),
+                bool(payload.cert_default),
+            )
+            self._customer_log(cur, customer_number, "Add via Automation")
+            conn.commit()
+        except Exception as exc:
+            conn.rollback()
+            if not isinstance(exc, AppError) and ("(2627)" in str(exc) or "duplicate key" in str(exc).lower()):
+                raise AppError(f"Customer code {customer_number} is already used in ShopKeeper.", status_code=409) from exc
+            raise
+        finally:
+            conn.close()
+
+    def list_payment_terms(self) -> list[str]:
+        conn, _ = self._connect()
+        try:
+            rows = conn.cursor().execute(
+                """SELECT [Payment Terms] FROM dbo.Customers
+                   WHERE [Payment Terms] IS NOT NULL AND LTRIM(RTRIM([Payment Terms])) <> N''
+                   GROUP BY [Payment Terms] ORDER BY COUNT(*) DESC, [Payment Terms]"""
+            ).fetchall()
+            return [str(row[0]).strip() for row in rows]
         finally:
             conn.close()
 

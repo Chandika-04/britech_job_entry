@@ -1,5 +1,6 @@
 from fastapi import APIRouter
 
+from app.api.routes.customers import router as customers_router
 from app.api.routes.health import router as health_router
 from app.api.routes.operations import router as operations_router
 from app.api.routes.po import router as po_router
@@ -14,3 +15,4 @@ api_router.include_router(po_router)
 api_router.include_router(shopkeeper_router)
 api_router.include_router(operations_router)
 api_router.include_router(settings_router)
+api_router.include_router(customers_router)

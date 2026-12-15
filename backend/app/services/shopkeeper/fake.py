@@ -24,6 +24,7 @@ from app.services.shopkeeper.types import (
     CertTemplateWrite,
     CertText,
     CustomerRecord,
+    CustomerWrite,
     JobHeaderUpdate,
     JobPageRecord,
     JobWritePayload,
@@ -45,6 +46,11 @@ from app.services.shopkeeper.types import (
     ShopKeeperShipperRow,
     WorkCenter,
 )
+
+
+def _blank_to_none(value: str | None) -> str | None:
+    text = (value or "").strip()
+    return text or None
 
 
 class FakeShopKeeper:
@@ -440,6 +446,7 @@ class FakeShopKeeper:
         code = (customer_number or "").strip().casefold()
         for row in self.customers:
             if row.customer_number.casefold() == code and row.record_type in {"Both", "Bill To"}:
+                row.rowversion = row.rowversion or "1"  # stands in for SSMA_TimeStamp
                 return row
         return None
 
@@ -452,6 +459,67 @@ class FakeShopKeeper:
             if (row.record_type or "").lower() == "ship to"
             and (row.bill_to_customer_number or "").lower() == code
         ]
+
+    def update_customer(self, customer_number: str, payload: CustomerWrite, rowversion: str | None) -> None:
+        self.current_database()
+        row = self.get_customer(customer_number)
+        if row is None:
+            raise AppError(f"Customer {customer_number} was not found in ShopKeeper.", status_code=404)
+        current = row.rowversion or "1"
+        if rowversion and rowversion != current:
+            raise AppError(
+                "This customer was changed in ShopKeeper since you opened it. Reload and try again.",
+                status_code=409,
+            )
+        row.company = _blank_to_none(payload.company)
+        row.street = _blank_to_none(payload.street)
+        row.suite = _blank_to_none(payload.suite)
+        row.city = _blank_to_none(payload.city)
+        row.state = _blank_to_none(payload.state)
+        row.postal_code = _blank_to_none(payload.postal_code)
+        row.country = _blank_to_none(payload.country)
+        row.cert_default = bool(payload.cert_default)
+        row.rowversion = str(int(current) + 1)
+        self.lock_info.append(("Customer", row.customer_number, "AUTO", "Edit via Automation"))
+
+    def create_customer(self, customer_number: str, payload: CustomerWrite) -> None:
+        self.current_database()
+        code = (customer_number or "").strip()
+        if any(row.customer_number.casefold() == code.casefold() for row in self.customers):
+            raise AppError(f"Customer code {code} is already used in ShopKeeper.", status_code=409)
+        self.customers.append(
+            CustomerRecord(
+                customer_number=code,
+                company=_blank_to_none(payload.company),
+                record_type="Both",
+                bill_to_customer_number=None,
+                active=True,
+                credit_hold=False,
+                payment_terms=_blank_to_none(payload.payment_terms),
+                shipped_via=None,
+                salesman=None,
+                cert_default=bool(payload.cert_default),
+                taxable_default=False,
+                tax_code="non",
+                street=_blank_to_none(payload.street),
+                suite=_blank_to_none(payload.suite),
+                city=_blank_to_none(payload.city),
+                state=_blank_to_none(payload.state),
+                postal_code=_blank_to_none(payload.postal_code),
+                country=_blank_to_none(payload.country),
+                rowversion="1",
+            )
+        )
+        self.lock_info.append(("Customer", code, "AUTO", "Add via Automation"))
+
+    def list_payment_terms(self) -> list[str]:
+        self.current_database()
+        counts: dict[str, int] = {}
+        for row in self.customers:
+            terms = (row.payment_terms or "").strip()
+            if terms:
+                counts[terms] = counts.get(terms, 0) + 1
+        return sorted(counts, key=lambda terms: (-counts[terms], terms))
 
     def lookup_parts(self, part_number: str, part_revision: str | None = None) -> list[PartRecord]:
         self.current_database()

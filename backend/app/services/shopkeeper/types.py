@@ -23,6 +23,8 @@ class CustomerRecord:
     state: str | None = None
     postal_code: str | None = None
     country: str | None = None
+    # ShopKeeper SSMA_TimeStamp (hex): an edit is refused if the row changed since it was read.
+    rowversion: str | None = None
 
     def address_block(self) -> str:
         lines: list[str] = []
@@ -47,6 +49,25 @@ class CustomerRecord:
         if country and country.upper() not in {"US", "USA", "UNITED STATES"}:
             lines.append(country)
         return "\n".join(lines)
+
+
+@dataclass
+class CustomerWrite:
+    """The fields the app edits on a ShopKeeper customer (its Bill To / Both row).
+
+    Blank text is stored as NULL (ShopKeeper refuses empty strings). payment_terms is only written when
+    a customer is created; it is view-only afterwards.
+    """
+
+    company: str
+    street: str | None
+    suite: str | None
+    city: str | None
+    state: str | None
+    postal_code: str | None
+    country: str | None
+    cert_default: bool
+    payment_terms: str | None = None
 
 
 @dataclass

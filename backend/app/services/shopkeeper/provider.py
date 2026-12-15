@@ -5,6 +5,7 @@ from app.services.shopkeeper.types import (
     CertTemplateWrite,
     CertText,
     CustomerRecord,
+    CustomerWrite,
     JobHeaderUpdate,
     JobPageRecord,
     JobWritePayload,
@@ -38,6 +39,22 @@ class ShopKeeperProvider(Protocol):
     def get_customer(self, customer_number: str) -> CustomerRecord | None: ...
 
     def lookup_ship_tos(self, bill_to_number: str) -> list[CustomerRecord]: ...
+
+    def update_customer(self, customer_number: str, payload: CustomerWrite, rowversion: str | None) -> None:
+        """Save name, address and cert default on the customer's Bill To / Both row (never its code).
+
+        409 if the row changed in ShopKeeper since rowversion was read.
+        """
+        ...
+
+    def create_customer(self, customer_number: str, payload: CustomerWrite) -> None:
+        """Add a customer as record type Both, active, with ShopKeeper's usual defaults
+        (sales tax codes N/A, job taxable code "non", yes/no flags off). 409 if the code exists."""
+        ...
+
+    def list_payment_terms(self) -> list[str]:
+        """Payment terms already used by customers, most used first."""
+        ...
 
     def lookup_parts(self, part_number: str, part_revision: str | None = None) -> list[PartRecord]: ...
 
