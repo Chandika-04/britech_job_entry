@@ -140,6 +140,7 @@ class PriceQuote:
     expired_break_date: date | None = None
     # Autofill fell back to a job price because every price-matrix row expired (latest expiry date).
     matrix_expired_date: date | None = None
+    customer: str | None = None  # job history: the job's customer (Jb_Cust_Code)
 
 
 @dataclass

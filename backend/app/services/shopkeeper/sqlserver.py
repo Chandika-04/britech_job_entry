@@ -1214,13 +1214,16 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
         part_number: str,
         part_revision: str,
         quantity: int | None = None,
+        all_customers: bool = False,
     ) -> list[PriceQuote]:
         today = date.today()
+        customer = (customer_number or "").strip()
         quotes: list[PriceQuote] = []
         conn, _ = self._connect()
         try:
             cur = conn.cursor()
-            for row in cur.execute(
+            # Contract and proposal prices belong to one customer: skipped when none is given.
+            contract_rows = cur.execute(
                 """
                 SELECT Ccp_Price, Ccp_Note
                 FROM dbo.CustomerContractPrices
@@ -1229,9 +1232,10 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                   AND (Ccp_ExpirationDate IS NULL OR Ccp_ExpirationDate >= ?)
                 """,
                 part_number,
-                customer_number,
+                customer,
                 today,
-            ).fetchall():
+            ).fetchall() if customer else []
+            for row in contract_rows:
                 price = _as_money(row[0])
                 if price is None:
                     continue
@@ -1280,17 +1284,23 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                 quotes += matrix_quotes(breaks, quantity, matrix_rev, today)
 
             history: list[PriceQuote] = []
-            for row in cur.execute(
-                """
-                SELECT TOP 200 Jb_Job_Num, Jb_PO_Num, Jb_Price, Jb_Qty_Order, Jb_Order_Date, Jb_Part_Rev
+            # Job history: this customer's jobs, or every customer's when all_customers is set.
+            job_filter, job_params = (
+                ("Jb_Part_Num = ?", [part_number])
+                if all_customers
+                else ("Jb_Cust_Code = ? AND Jb_Part_Num = ?", [customer, part_number])
+            )
+            job_rows = cur.execute(
+                f"""
+                SELECT TOP 200 Jb_Job_Num, Jb_PO_Num, Jb_Price, Jb_Qty_Order, Jb_Order_Date, Jb_Part_Rev, Jb_Cust_Code
                 FROM dbo.Jobs
-                WHERE Jb_Cust_Code = ? AND Jb_Part_Num = ?
+                WHERE {job_filter}
                   AND Jb_Price IS NOT NULL
                 ORDER BY Jb_Order_Date DESC, TRY_CONVERT(bigint, Jb_Job_Num) DESC, Jb_Job_Num DESC
                 """,
-                customer_number,
-                part_number,
-            ).fetchall():
+                *job_params,
+            ).fetchall() if (customer or all_customers) else []
+            for row in job_rows:
                 price = _as_money(row[2])
                 if price is None:
                     continue
@@ -1303,9 +1313,10 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                         po_number=_as_optional_str(row[1]),
                         order_date=_as_date(row[4]),
                         part_revision=_as_optional_str(row[5]),
+                        customer=_as_optional_str(row[6]),
                     )
                 )
-            for row in cur.execute(
+            proposal_rows = cur.execute(
                 """
                 SELECT TOP 200
                     Q.ProQ_Num, Q.ProQ_QuoteNum, I.ProI_Price, I.ProI_QuoteQty,
@@ -1321,9 +1332,10 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                   AND COALESCE(Q.ProQ_ObsoletePrice, 0) = 0
                 ORDER BY COALESCE(Q.ProQ_Date, M.ProM_Date) DESC, Q.ProQ_Num DESC, I.ProI_QuoteQty
                 """,
-                customer_number,
+                customer,
                 part_number,
-            ).fetchall():
+            ).fetchall() if customer else []
+            for row in proposal_rows:
                 price = _as_money(row[2])
                 if price is None:
                     continue
@@ -1337,6 +1349,7 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                         order_date=_as_date(row[4]),
                         note="Proposal",
                         part_revision=_as_optional_str(row[5]),
+                        customer=customer,
                     )
                 )
             quotes.extend(sort_price_history(history))

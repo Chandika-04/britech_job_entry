@@ -79,20 +79,32 @@ export function PriceLookup({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
+  // Job history for every customer (contract, matrix and proposals stay this customer's).
+  const [allCustomers, setAllCustomers] = useState(false);
+  // Whether the quotes on screen came from an all-customers search (adds the Customer column).
+  const [shownAll, setShownAll] = useState(false);
   // Prices cover every revision of the part number; the revision only picks which price matrix to show.
-  const ready = Boolean(customerNumber && partNumber);
+  // With All customers ticked a part alone is enough (e.g. the part editor with no customer chosen).
+  const ready = Boolean(partNumber && (customerNumber || allCustomers));
   const showing = open && quotes !== null;
   const pickable = Boolean(onPick) && !disabled;
 
-  const search = async () => {
-    if (!customerNumber || !partNumber) return;
+  const search = async (all = allCustomers) => {
+    if (!partNumber || (!customerNumber && !all)) return;
     setBusy(true);
     setError(null);
     try {
-      const result = await api.lookupPrices(customerNumber, partNumber, partRevision ?? "", quantity);
+      const result = await api.lookupPrices(customerNumber ?? "", partNumber, partRevision ?? "", quantity, all);
       setQuotes(result.quotes);
+      setShownAll(all);
       setOpen(true);
-      if (result.quotes.length === 0) setError("No contract, matrix, job, or proposal prices found for this customer and part.");
+      if (result.quotes.length === 0) {
+        setError(
+          all
+            ? "No matrix or job prices found for this part for any customer."
+            : "No contract, matrix, job, or proposal prices found for this customer and part.",
+        );
+      }
     } catch (err) {
       setQuotes([]);
       setOpen(true);
@@ -114,14 +126,39 @@ export function PriceLookup({
     void search();
   };
 
+  const toggleAllCustomers = (next: boolean) => {
+    setAllCustomers(next);
+    setError(null);
+    if (showing) {
+      void search(next); // results on screen: show them again for the new choice
+    } else {
+      setQuotes(null); // the next open looks them up again
+    }
+  };
+
+  const hint = !partNumber
+    ? "Match the ShopKeeper part first."
+    : !customerNumber && !allCustomers
+      ? "Choose a customer, or tick All customers."
+      : null;
+
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" variant="outline" size="sm" disabled={disabled || busy || !ready} onClick={toggle}>
           {busy ? "Looking up…" : showing ? "Hide prices" : "Price lookup"}
         </Button>
+        <label className="flex items-center gap-1.5 text-xs" title="Show job prices for this part from every customer">
+          <input
+            type="checkbox"
+            checked={allCustomers}
+            disabled={busy || !partNumber}
+            onChange={(event) => toggleAllCustomers(event.target.checked)}
+          />
+          All customers
+        </label>
         {currentPrice ? <span className="font-mono text-xs tabular-nums">{currentPrice}</span> : null}
-        {!ready ? <span className="text-xs text-muted">Match the customer and ShopKeeper part first.</span> : null}
+        {hint ? <span className="text-xs text-muted">{hint}</span> : null}
       </div>
       {showing && error ? <p className="text-xs text-muted">{error}</p> : null}
       {showing && quotes && quotes.length > 0 ? (
@@ -135,6 +172,7 @@ export function PriceLookup({
                 <th className="num">Price</th>
                 <th className="num">Qty</th>
                 <th>Rev</th>
+                {shownAll ? <th>Customer</th> : null}
                 <th className="pl-5">Job / proposal #</th>
                 <th>Date</th>
                 {pickLabel && onPick ? <th /> : null}
@@ -150,6 +188,8 @@ export function PriceLookup({
                   className={cn(
                     rowPickable ? "pick-row" : onPick ? "pick-row is-disabled" : undefined,
                     quote.expired && "text-faint",
+                    // All customers: this customer's own jobs stand out.
+                    shownAll && customerNumber && quote.customer === customerNumber && "font-semibold",
                   )}
                   title={quote.expired ? "Expired price matrix row: not used for prices." : undefined}
                   tabIndex={!rowPickable || pickLabel ? undefined : 0}
@@ -171,6 +211,7 @@ export function PriceLookup({
                   <td className="num font-mono">{formatUsd(quote.unit_price)}</td>
                   <td className="num font-mono">{quote.quantity ?? "—"}</td>
                   <td className="font-mono text-xs">{quote.part_revision || "—"}</td>
+                  {shownAll ? <td className="font-mono text-xs">{quote.customer || "—"}</td> : null}
                   <td className="pl-5 font-mono text-xs" title={referenceTitle(quote)}>
                     {/* One number: the job number for past jobs, the proposal number for proposals. */}
                     {quote.job_number || quote.note || "—"}

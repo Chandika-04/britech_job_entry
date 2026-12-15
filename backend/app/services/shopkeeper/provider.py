@@ -167,7 +167,14 @@ class ShopKeeperProvider(Protocol):
         part_number: str,
         part_revision: str,
         quantity: int | None = None,
-    ) -> list[PriceQuote]: ...
+        all_customers: bool = False,
+    ) -> list[PriceQuote]:
+        """Contract, price-matrix, job-history and proposal prices for a part (every revision).
+
+        all_customers drops the customer filter from job history only (each job carries its customer).
+        Contract and proposal prices are this customer's, and are skipped when customer_number is blank.
+        """
+        ...
 
 
 def get_shopkeeper_provider() -> ShopKeeperProvider:

@@ -189,7 +189,7 @@ Click a cell to type. The highlighted row (accent bar) is the line you are on. O
 
 Expired matrix rows are never used. If the whole matrix has expired, the note says so, for example "last job price (job 116870, 06/12/26) — the price matrix expired 10/03/26". If the break that should apply has expired and a larger break's price was used instead, the note names the expired break.
 
-**Price lookup** shows job and proposal prices for **every revision** of the part number, with a **Rev** column. The price matrix shown is the line's rev, or the newest rev if the line's rev isn't in ShopKeeper. Expired matrix rows are listed greyed out as **Expired** with their date, after the current rows; you can't pick them.
+**Price lookup** shows job and proposal prices for **every revision** of the part number, with a **Rev** column. The price matrix shown is the line's rev, or the newest rev if the line's rev isn't in ShopKeeper. Expired matrix rows are listed greyed out as **Expired** with their date, after the current rows; you can't pick them. Tick **All customers** next to the button to see job prices for the part from every customer: a **Customer** column appears and this customer's own jobs are in bold. Contract and proposal prices still show only for the chosen customer. With **All customers** ticked you can look up prices with just a part, for example in the part editor with no customer chosen. Automatic prices always use only this customer's jobs.
 
 **Price check.** When a line has a unit price, a matched part and a quantity, the line shows an amber note if its price differs from the current price-matrix break, for example "PO price $9.50 differs from the price matrix $8.50 (qty break 10)". It's only a warning; you can still create the job.
 

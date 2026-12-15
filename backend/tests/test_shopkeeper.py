@@ -128,6 +128,40 @@ def test_line_price_differing_from_matrix_is_reported():
     assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$9.50", fake) is None  # no current matrix
 
 
+def test_job_history_for_all_customers():
+    fake = FakeShopKeeper()
+    fake.price_history.append(
+        PriceQuote(source="history", unit_price=Decimal("7.77"), job_number="300555",
+                   order_date=date(2026, 3, 1), note="ACME SUB-BEC-12352-0016 A")
+    )
+
+    def jobs(**kwargs):
+        quotes = lookup_prices(kwargs.pop("customer"), "SUB-BEC-12352-0016", "A", None, fake, **kwargs)
+        return {q.job_number: q.customer for q in quotes if q.source == "history"}
+
+    assert "300555" not in jobs(customer="BAYADV")
+    everyone = jobs(customer="BAYADV", all_customers=True)
+    assert everyone["300555"] == "ACME"
+    assert everyone["199101"] == "BAYADV"
+
+    # No customer: job history only (contract and proposal prices need a customer).
+    no_customer = lookup_prices("", "SUB-BEC-12352-0016", "A", None, fake, all_customers=True)
+    assert {q.source for q in no_customer} == {"matrix", "history"}
+    assert "300555" in {q.job_number for q in no_customer}
+    # Autofill still uses only this customer's jobs.
+    assert suggest_price("ACME", "SUB-BEC-12352-0016", "A", 5, fake).source == "matrix"
+
+
+def test_price_lookup_route_needs_customer_or_all_customers(client):
+    params = {"part_number": "SUB-BEC-12352-0016", "part_revision": "A"}
+    missing = client.get("/api/shopkeeper/prices", params=params)
+    assert missing.status_code == 422
+    assert missing.json()["detail"] == "Choose a customer, or tick All customers."
+    everyone = client.get("/api/shopkeeper/prices", params={**params, "all_customers": "true"})
+    assert everyone.status_code == 200
+    assert all(q["customer"] for q in everyone.json()["quotes"] if q["source"] == "history")
+
+
 def test_part_lookup_ignores_revision():
     fake = FakeShopKeeper()
     for rev in (None, "B", "Z"):

@@ -72,6 +72,7 @@ class PriceQuoteOut(BaseModel):
     expired_break_qty: int | None = None
     expired_break_date: date | None = None
     matrix_expired_date: date | None = None
+    customer: str | None = None
 
 
 class MatrixPriceCheckOut(BaseModel):

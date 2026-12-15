@@ -230,9 +230,10 @@ def lookup_prices(
     part_revision: str,
     quantity: int | None = None,
     provider: ShopKeeperProvider | None = None,
+    all_customers: bool = False,
 ) -> list[PriceQuote]:
     provider = provider or get_shopkeeper_provider()
-    return provider.lookup_prices(customer_number, part_number, part_revision, quantity)
+    return provider.lookup_prices(customer_number, part_number, part_revision, quantity, all_customers=all_customers)
 
 
 def suggest_price(

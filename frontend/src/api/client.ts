@@ -164,7 +164,8 @@ export const api = {
     if (partRevision) params.set("part_revision", partRevision);
     return request<PartLookupResponse>(`/api/shopkeeper/parts?${params.toString()}`);
   },
-  lookupPrices(customerNumber: string, partNumber: string, partRevision: string, quantity?: string) {
+  /** allCustomers widens job history to every customer; then the customer may be left blank. */
+  lookupPrices(customerNumber: string, partNumber: string, partRevision: string, quantity?: string, allCustomers = false) {
     const params = new URLSearchParams({
       customer_number: customerNumber,
       part_number: partNumber,
@@ -172,6 +173,7 @@ export const api = {
     });
     const qty = quantity?.trim();
     if (qty) params.set("quantity", qty);
+    if (allCustomers) params.set("all_customers", "true");
     return request<PriceLookupResponse>(`/api/shopkeeper/prices?${params.toString()}`);
   },
   suggestPrice(customerNumber: string, partNumber: string, partRevision: string, quantity: number) {

@@ -25,7 +25,7 @@ from app.schemas.shopkeeper import (
     ShopKeeperShipperPageOut,
     SkipLineIn,
 )
-from app.exceptions import NotFoundError
+from app.exceptions import AppError, NotFoundError
 from app.services.shopkeeper.lookup import normalize_search_by, normalize_shipper_search_by
 from app.services.po_service import get_po, to_detail
 from app.services.shopkeeper import get_shopkeeper_provider
@@ -159,12 +159,17 @@ def shopkeeper_parts(
 
 @router.get("/shopkeeper/prices", response_model=PriceLookupResponse)
 def shopkeeper_prices(
-    customer_number: str = Query(..., min_length=1),
+    customer_number: str = Query(""),
     part_number: str = Query(..., min_length=1),
     part_revision: str = Query("", max_length=5),
     quantity: int | None = Query(None, ge=1),
+    all_customers: bool = Query(False),
 ) -> PriceLookupResponse:
-    quotes = lookup_prices(customer_number, part_number, part_revision, quantity)
+    """all_customers widens job history to every customer (contract, matrix and proposals unchanged)."""
+    customer_number = customer_number.strip()
+    if not customer_number and not all_customers:
+        raise AppError("Choose a customer, or tick All customers.", status_code=422)
+    quotes = lookup_prices(customer_number, part_number, part_revision, quantity, all_customers=all_customers)
     return PriceLookupResponse(
         customer_number=customer_number,
         part_number=part_number,

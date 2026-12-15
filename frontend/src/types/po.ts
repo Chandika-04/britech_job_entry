@@ -206,6 +206,8 @@ export interface PriceQuote {
   expired_break_date?: string | null;
   /** Autofill used a job price because every price-matrix row has expired (latest expiry). */
   matrix_expired_date?: string | null;
+  /** Job history: the job's customer code. */
+  customer?: string | null;
 }
 
 export interface MatrixPriceCheck {

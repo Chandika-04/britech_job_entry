@@ -832,11 +832,13 @@ class FakeShopKeeper:
         part_number: str,
         part_revision: str,
         quantity: int | None = None,
+        all_customers: bool = False,
     ) -> list[PriceQuote]:
         self.current_database()
+        customer = (customer_number or "").strip()
         quotes: list[PriceQuote] = []
         for row in self.contract_prices:
-            if row["customer"] == customer_number and row["part"] == part_number:
+            if customer and row["customer"] == customer and row["part"] == part_number:
                 quotes.append(
                     PriceQuote(
                         source="contract",
@@ -857,12 +859,16 @@ class FakeShopKeeper:
                 if row["pm_linkid"] == part.pm_linkid
             ]
             quotes += matrix_quotes(breaks, quantity, matrix_rev, date.today())
-        # History notes are "customer part rev"; every revision of the part counts.
+        # History notes are "customer part rev"; every revision of the part counts. Job history can
+        # cover all customers; proposals are always this customer's only.
         history = []
         for quote in self.price_history:
             key = (quote.note or "").split(" ")
-            if key[:2] == [customer_number, part_number]:
-                history.append(replace(quote, part_revision=key[2] if len(key) > 2 else None))
+            if len(key) < 2 or key[1] != part_number:
+                continue
+            same_customer = bool(customer) and key[0] == customer
+            if same_customer or (all_customers and quote.source == "history"):
+                history.append(replace(quote, part_revision=key[2] if len(key) > 2 else None, customer=key[0]))
         quotes.extend(sort_price_history(history))
         return quotes
 
