@@ -122,7 +122,22 @@ A part number plus revision can only exist once as a Production part. If that pa
 
 ---
 
-## 7. Reviewing a PO
+## 7. The Customers tab
+
+This tab lists ShopKeeper customers. Open one to view or change it, or add a new customer.
+
+1. Open **Customers**. Customers are listed by code. Type in **Code or name** to search; it matches anywhere in the code or name. Inactive customers are hidden until you tick **Show inactive**. The **Status** column shows **Inactive** and **Credit hold**.
+2. Click a code (or use ↑ ↓ and **Enter**) to open the customer.
+   - **From ShopKeeper:** the **code** (can't be changed), **Active** and **Credit hold** badges, and **Payment terms** are view only.
+   - **Editable:** **name**, **address** (street, suite, city, state, ZIP, country) and **Certificate of conformance by default**. Click **Save to ShopKeeper**. If someone changed the customer in ShopKeeper since you opened it, the app says so instead of overwriting their change: reload and try again.
+   - **Cert by default** is used when a PO is matched to this customer. Jobs and lines that already exist keep their setting.
+   - **Contacts** (name, title, email, phone, notes, primary) are kept in this app only, not in ShopKeeper. **Add contact**, **Edit** and **Delete** save straight away. Marking a contact **Primary** takes it off the previous one.
+   - **Ship-to addresses** appear, view only, for the few customers that have separate ship-to records in ShopKeeper.
+3. Click **New customer** to add one. Code, name, street, city, state, ZIP and payment terms are required (pick terms from the list or type them). The code can't be changed afterwards and must not already exist. The customer is saved in ShopKeeper as Bill To / Ship To (**Both**), **active**, sales tax and other charge **N/A**, new job taxable code **non**, with credit hold and the other yes/no settings off. Anything else can be filled in later in ShopKeeper.
+
+---
+
+## 8. Reviewing a PO
 
 The review page shows the **original PDF** on the left and a **PO header** plus a **Lines** grid on the right, so you can compare them side by side. On a phone, use **View PDF** and **PO header** at the top; the lines stay on the page.
 
@@ -228,7 +243,7 @@ If you edit a line that does **not** have a job, an amber note asks you to click
 
 ---
 
-## 8. Creating ShopKeeper jobs
+## 9. Creating ShopKeeper jobs
 
 Jobs can only be created after you click **PO is correct**. The grid looks the same before and after. If several lines are ready, **Create all ready jobs (N)** in the Lines header creates them one after another (still one ShopKeeper job per line). Hovering that button highlights the ready rows.
 
@@ -291,7 +306,7 @@ When you pick the customer, each line’s **Cert** box follows that customer’s
 
 ---
 
-## 9. Skipping a line and coming back to it
+## 10. Skipping a line and coming back to it
 
 Sometimes a line can't be entered yet. For example, the part isn't in ShopKeeper's part master yet, or the pricing needs to be sorted out with the customer.
 
@@ -301,7 +316,7 @@ Sometimes a line can't be entered yet. For example, the part isn't in ShopKeeper
 
 ---
 
-## 10. Fixing mistakes
+## 11. Fixing mistakes
 
 | Situation | What to do |
 |---|---|
@@ -318,7 +333,7 @@ Sometimes a line can't be entered yet. For example, the part isn't in ShopKeeper
 
 ---
 
-## 11. Settings
+## 12. Settings
 
 The gear next to **+ New PO** opens **Settings**. It is not a tab.
 
@@ -333,7 +348,7 @@ The gear next to **+ New PO** opens **Settings**. It is not a tab.
 
 ---
 
-## 12. Quick checklist
+## 13. Quick checklist
 
 **PDF POs**
 

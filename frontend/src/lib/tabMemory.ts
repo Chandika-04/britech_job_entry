@@ -1,6 +1,6 @@
 const PREFIX = "tab:";
 
-export const LIST_TAB_PATHS = ["/", "/purchase-orders", "/shippers", "/parts"] as const;
+export const LIST_TAB_PATHS = ["/", "/purchase-orders", "/shippers", "/parts", "/customers"] as const;
 
 export function tabStorageKey(path: string): string {
   return `${PREFIX}${path}`;

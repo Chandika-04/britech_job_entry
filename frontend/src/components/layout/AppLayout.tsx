@@ -145,8 +145,14 @@ function AppShell() {
   const jobNav = jobNavFromPath(pathname, location.state);
   const isPartsList = pathname === "/parts";
   const onParts = pathname === "/parts" || pathname.startsWith("/parts/");
+  const isCustomersList = pathname === "/customers";
+  const onCustomers = isCustomersList || pathname.startsWith("/customers/");
   const isFullList =
-    pathname === "/" || pathname.startsWith("/purchase-orders") || pathname === "/shippers" || isPartsList;
+    pathname === "/" ||
+    pathname.startsWith("/purchase-orders") ||
+    pathname === "/shippers" ||
+    isPartsList ||
+    isCustomersList;
   const onShippers = pathname.startsWith("/shippers") || jobNav?.from === "shippers";
   const isWorkList =
     pathname === "/" ||
@@ -219,6 +225,7 @@ function AppShell() {
             />
             <TabLink to="/shippers" label="Shippers" isActive={onShippers} onListPage={pathname === "/shippers"} />
             <TabLink to="/parts" label="Parts" isActive={onParts} onListPage={isPartsList} />
+            <TabLink to="/customers" label="Customers" isActive={onCustomers} onListPage={isCustomersList} />
             <NavLink to="/new" className={() => tabClass({ isActive: isNewPo })}>
               New PO
             </NavLink>

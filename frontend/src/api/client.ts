@@ -25,6 +25,14 @@ import type {
   ShopKeeperShipperListResponse,
   ShopKeeperShipperPage,
 } from "@/types/po";
+import type {
+  CustomerContact,
+  CustomerContactPayload,
+  CustomerCreatePayload,
+  CustomerListResponse,
+  CustomerPage,
+  CustomerSavePayload,
+} from "@/types/customers";
 import { emptyToNull, parseMoney } from "@/lib/utils";
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.replace(/\/$/, "") ?? "";
@@ -352,6 +360,49 @@ export const api = {
   },
   listParts(params: URLSearchParams) {
     return request<PartListResponse>(`/api/parts?${params.toString()}`);
+  },
+  listCustomers(params: URLSearchParams) {
+    return request<CustomerListResponse>(`/api/customers?${params.toString()}`);
+  },
+  getCustomer(code: string) {
+    return request<CustomerPage>(`/api/customers/${encodeURIComponent(code)}`);
+  },
+  /** Name, address and cert default go to ShopKeeper; the code never changes. */
+  saveCustomer(code: string, payload: CustomerSavePayload) {
+    return request<CustomerPage>(`/api/customers/${encodeURIComponent(code)}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  },
+  createCustomer(payload: CustomerCreatePayload) {
+    return request<CustomerPage>("/api/customers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  },
+  listPaymentTerms() {
+    return request<{ terms: string[] }>("/api/customers/payment-terms");
+  },
+  addCustomerContact(code: string, payload: CustomerContactPayload) {
+    return request<CustomerContact[]>(`/api/customers/${encodeURIComponent(code)}/contacts`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  },
+  updateCustomerContact(code: string, contactId: number, payload: CustomerContactPayload) {
+    return request<CustomerContact[]>(`/api/customers/${encodeURIComponent(code)}/contacts/${contactId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+  },
+  deleteCustomerContact(code: string, contactId: number) {
+    return request<CustomerContact[]>(`/api/customers/${encodeURIComponent(code)}/contacts/${contactId}`, {
+      method: "DELETE",
+    });
   },
   createPart(payload: PartHeaderPayload) {
     return request<PartEditor>(`/api/parts`, {
