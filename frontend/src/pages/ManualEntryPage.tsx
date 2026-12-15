@@ -387,6 +387,7 @@ export function ManualEntryPage() {
         <CardContent className="space-y-4">
           <CustomerMatchSection
             po={po}
+            autoFocus={!id}
             disabled={fieldsDisabled}
             onPick={(customer) => {
               setPickedCustomer(customer);

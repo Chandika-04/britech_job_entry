@@ -24,9 +24,21 @@ interface Props {
   onBeforeResolve?: () => Promise<unknown>;
   onPick?: (customer: CustomerCandidate) => void;
   onAfterUse?: () => void;
+  /** Put the cursor in the customer box when it first appears (new manual entry). */
+  autoFocus?: boolean;
 }
 
-export function CustomerMatchSection({ po, disabled, onChange, onError, onNotice, onBeforeResolve, onPick, onAfterUse }: Props) {
+export function CustomerMatchSection({
+  po,
+  disabled,
+  onChange,
+  onError,
+  onNotice,
+  onBeforeResolve,
+  onPick,
+  onAfterUse,
+  autoFocus,
+}: Props) {
   const [customerQuery, setCustomerQuery] = useState("");
   const [customerMatches, setCustomerMatches] = useState<CustomerCandidate[]>([]);
   const [applyToAll, setApplyToAll] = useState(true);
@@ -199,6 +211,7 @@ export function CustomerMatchSection({ po, disabled, onChange, onError, onNotice
 
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Input
+          autoFocus={autoFocus}
           value={customerQuery}
           disabled={disabled}
           autoComplete="off"
