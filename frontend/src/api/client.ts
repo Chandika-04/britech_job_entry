@@ -96,7 +96,7 @@ export function draftToPayload(draft: PoDraft) {
 
 export const api = {
   health() {
-    return request<{ status: string }>("/api/health");
+    return request<{ status: string; worker_enabled?: boolean; worker_alive?: boolean }>("/api/health");
   },
   listPos(params: URLSearchParams) {
     return request<PoListResponse>(`/api/po?${params.toString()}`);

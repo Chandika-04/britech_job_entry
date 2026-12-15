@@ -73,6 +73,39 @@ function UnreviewedCountProvider({ children }: { children: ReactNode }) {
   return <UnreviewedCountContext.Provider value={count}>{children}</UnreviewedCountContext.Provider>;
 }
 
+const HEALTH_POLL_MS = 60000;
+
+/** Shown when the server's PO extraction worker has stopped: uploads would stay pending until a restart. */
+function WorkerDownBanner() {
+  const [down, setDown] = useState(false);
+  useEffect(() => {
+    let cancelled = false;
+    const check = () => {
+      if (document.visibilityState !== "visible") return;
+      api
+        .health()
+        .then((result) => {
+          if (!cancelled) setDown(result.worker_enabled === true && result.worker_alive === false);
+        })
+        .catch(() => undefined); // the server being unreachable shows up on every page already
+    };
+    check();
+    const timer = window.setInterval(check, HEALTH_POLL_MS);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
+  if (!down) return null;
+  return (
+    <div role="alert" className="border-b border-red-300 bg-red-50 px-4 py-2 text-center text-[13px] font-semibold text-red-800">
+      PO extraction has stopped on the server. Uploaded POs will stay pending until the app is restarted.
+    </div>
+  );
+}
+
 function TabLink({
   to,
   label,
@@ -191,6 +224,7 @@ function AppShell() {
             </NavLink>
           </div>
         </nav>
+        <WorkerDownBanner />
       </header>
       <main
         className={cn(
