@@ -38,7 +38,7 @@ export function DashboardPage() {
 
   const reload = useCallback(() => {
     const search = new URLSearchParams(params);
-    if (!search.get("page_size")) search.set("page_size", "20");
+    if (!search.get("page_size")) search.set("page_size", "300");
     if (!search.get("sort")) search.set("sort", "queue");
     return api.listPos(search);
   }, [params]);

@@ -30,7 +30,7 @@ def list_purchase_orders(
     sort: str = Query("created_at"),
     order: str = Query("desc"),
     page: int = Query(1, ge=1),
-    page_size: int = Query(20, ge=1, le=100),
+    page_size: int = Query(300, ge=1, le=300),
     db: Session = Depends(get_db),
 ) -> PoListResponse:
     items, total = list_pos(

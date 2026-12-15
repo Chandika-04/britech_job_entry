@@ -244,7 +244,7 @@ def list_pos(
 
     total = query.count()
     page = max(page, 1)
-    page_size = min(max(page_size, 1), 100)
+    page_size = min(max(page_size, 1), 300)
     items = (
         query.options(selectinload(PoRequest.line_items), selectinload(PoRequest.attachment))
         .offset((page - 1) * page_size)
