@@ -118,9 +118,7 @@ export function CustomersPage() {
         ) : null}
         {data && rows.length === 0 ? (
           <p className="px-4 py-10 text-center text-[13px] text-muted">
-            {search.anyFilled ? "No ShopKeeper customers match that search." : "No ShopKeeper customers found."}
-            {!showInactive ? " Tick Show inactive to include inactive customers." : ""}
-          </p>
+            {search.anyFilled ? "No ShopKeeper customers match that search." : "No ShopKeeper customers found."}          </p>
         ) : null}
       </div>
 

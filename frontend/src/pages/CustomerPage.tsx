@@ -216,7 +216,6 @@ export function CustomerPage() {
               ) : (
                 <p className="pt-1.5 font-mono font-semibold">{customer?.customer_number ?? code}</p>
               )}
-              {isNew ? <p className="mt-1 text-xs text-muted">Can't be changed once the customer is saved.</p> : null}
             </Field>
             <Field label="Name">
               <Input maxLength={MAX.company} disabled={disabled} aria-label="Name"
@@ -297,7 +296,6 @@ export function CustomerPage() {
                 />
                 Certificate of conformance by default
               </label>
-              <p className="mt-1 text-xs text-muted">Used when a PO is matched to this customer. Jobs already created keep their setting.</p>
             </Field>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               {isNew ? (
@@ -309,16 +307,7 @@ export function CustomerPage() {
                   Save to ShopKeeper
                 </Button>
               )}
-              {isNew && missing.length > 0 ? (
-                <span className="text-xs text-muted">Fill in the code, name, street, city, state, ZIP and payment terms.</span>
-              ) : null}
-              {!isNew && missing.length > 0 ? <span className="text-xs text-amber-800">Enter a name.</span> : null}
             </div>
-            {isNew ? (
-              <p className="text-xs text-muted">
-                Saved in ShopKeeper as Bill To / Ship To (Both), active, sales tax and other charge N/A, taxable code non.
-              </p>
-            ) : null}
           </CardContent>
         </Card>
 
@@ -329,13 +318,6 @@ export function CustomerPage() {
               contacts={customer.contacts}
               onChange={(contacts) => setCustomer((current) => (current ? { ...current, contacts } : current))}
             />
-          ) : isNew ? (
-            <Card>
-              <CardHeader>
-                <CardTitle>Contacts</CardTitle>
-              </CardHeader>
-              <CardContent className="text-sm text-muted">Create the customer first, then add contacts.</CardContent>
-            </Card>
           ) : null}
           {customer && customer.ship_tos.length > 0 ? <ShipTosCard shipTos={customer.ship_tos} /> : null}
         </div>
@@ -480,7 +462,6 @@ function ContactsCard({
         ) : null}
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p className="text-xs text-muted">Kept in this app only, not in ShopKeeper.</p>
         {error ? <p className="text-red-800">{error}</p> : null}
         {editing === "new" ? form : null}
         {contacts.length === 0 && editing !== "new" ? <p className="text-muted">No contacts yet.</p> : null}
@@ -551,7 +532,6 @@ function ShipTosCard({ shipTos }: { shipTos: ShipTo[] }) {
         <CardTitle>Ship-to addresses</CardTitle>
       </CardHeader>
       <CardContent className="space-y-3 text-sm">
-        <p className="text-xs text-muted">Separate ship-to records in ShopKeeper. View only.</p>
         {shipTos.map((row) => (
           <div key={row.customer_number} className="rounded-md border border-rule-soft px-3 py-2">
             <p className="font-mono text-xs text-muted">{row.customer_number}</p>
