@@ -103,14 +103,20 @@ def _contact_out(row: CustomerContact) -> CustomerContactOut:
     )
 
 
+# ShopKeeper's column names are the wrong way round for how Britech fills them: the street address
+# ("44865 Fremont Blvd") is in the Suite column, and the unit or PO box ("Suite 3", "#7") is in the
+# Street column. The customer page shows them by meaning, so `street` here is the Suite column and
+# `suite` is the Street column. CustomerRecord and CustomerWrite keep ShopKeeper's column names.
+
+
 def get_customer_page(db: Session, code: str, provider: ShopKeeperProvider | None = None) -> CustomerPageOut:
     provider = provider or get_shopkeeper_provider()
     record = _find_customer(code, provider)
     return CustomerPageOut(
         customer_number=record.customer_number,
         company=record.company,
-        street=record.street,
-        suite=record.suite,
+        street=record.suite,
+        suite=record.street,
         city=record.city,
         state=record.state,
         postal_code=record.postal_code,
@@ -124,8 +130,8 @@ def get_customer_page(db: Session, code: str, provider: ShopKeeperProvider | Non
             ShipToOut(
                 customer_number=row.customer_number,
                 company=row.company,
-                street=row.street,
-                suite=row.suite,
+                street=row.suite,
+                suite=row.street,
                 city=row.city,
                 state=row.state,
                 postal_code=row.postal_code,
@@ -147,8 +153,8 @@ def save_customer(
         record.customer_number,
         CustomerWrite(
             company=_required(payload.company, "customer name"),
-            street=_clean(payload.street),
-            suite=_clean(payload.suite),
+            street=_clean(payload.suite),
+            suite=_clean(payload.street),
             city=_clean(payload.city),
             state=_clean(payload.state),
             postal_code=_clean(payload.postal_code),
@@ -171,8 +177,8 @@ def create_customer(
         code,
         CustomerWrite(
             company=_required(payload.company, "customer name"),
-            street=_required(payload.street, "street"),
-            suite=_clean(payload.suite),
+            street=_clean(payload.suite),
+            suite=_required(payload.street, "street"),
             city=_required(payload.city, "city"),
             state=_required(payload.state, "state"),
             postal_code=_required(payload.postal_code, "ZIP code"),

@@ -57,6 +57,10 @@ def test_save_name_address_and_cert_but_never_code(client):
     assert body["customer_number"] == "BAYADV"
     assert body["company"] == "Bay Advanced Inc"
     assert body["suite"] is None and body["country"] is None  # blank is stored as empty, not ""
+    assert body["street"] == "1 New Way"
+    # Britech keeps the street address in ShopKeeper's Suite column and the unit in its Street column.
+    record = fake.get_customer("BAYADV")
+    assert record.suite == "1 New Way" and record.street is None
     assert body["cert_default"] is False
     assert fake.get_customer("CHANGED") is None
     assert ("Customer", "BAYADV", "AUTO", "Edit via Automation") in fake.lock_info
@@ -88,14 +92,16 @@ def _new_customer(**changes):
 
 def test_create_customer_with_defaults(client):
     fake = FakeShopKeeper.shared()
-    created = client.post("/api/customers", json=_new_customer())
+    created = client.post("/api/customers", json=_new_customer(suite="Unit 2"))
     assert created.status_code == 201
     body = created.json()
     assert body["customer_number"] == "NEWCO"
+    assert body["street"] == "5 Main St" and body["suite"] == "Unit 2"
     assert body["active"] is True and body["credit_hold"] is False
     assert body["payment_terms"] == "Net 30" and body["cert_default"] is True
     record = fake.get_customer("NEWCO")
-    assert record.record_type == "Both" and record.tax_code == "non" and record.suite is None
+    assert record.record_type == "Both" and record.tax_code == "non"
+    assert record.suite == "5 Main St" and record.street == "Unit 2"
     assert ("Customer", "NEWCO", "AUTO", "Add via Automation") in fake.lock_info
     assert "NEWCO" in _codes(client.get("/api/customers", params={"q": "newco"}))
 
