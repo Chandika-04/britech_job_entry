@@ -171,7 +171,7 @@ export function PriceLookup({
                 <th>Source</th>
                 <th className="num">Price</th>
                 <th className="num">Qty</th>
-                <th>Rev</th>
+                <th className="text-center">Rev</th>
                 {shownAll ? <th>Customer</th> : null}
                 <th className="pl-5">Job / proposal #</th>
                 <th>Date</th>
@@ -188,8 +188,8 @@ export function PriceLookup({
                   className={cn(
                     rowPickable ? "pick-row" : onPick ? "pick-row is-disabled" : undefined,
                     quote.expired && "text-faint",
-                    // All customers: this customer's own jobs stand out.
-                    shownAll && customerNumber && quote.customer === customerNumber && "font-semibold",
+                    // All customers: a faint tint marks this customer's own jobs.
+                    shownAll && customerNumber && quote.customer === customerNumber && "bg-accent-soft/50",
                   )}
                   title={quote.expired ? "Expired price matrix row: not used for prices." : undefined}
                   tabIndex={!rowPickable || pickLabel ? undefined : 0}
@@ -210,7 +210,7 @@ export function PriceLookup({
                   <td>{SOURCE_LABELS[quote.source] ?? quote.source}</td>
                   <td className="num font-mono">{formatUsd(quote.unit_price)}</td>
                   <td className="num font-mono">{quote.quantity ?? "—"}</td>
-                  <td className="font-mono text-xs">{quote.part_revision || "—"}</td>
+                  <td className="text-center font-mono text-xs">{quote.part_revision || "—"}</td>
                   {shownAll ? <td className="font-mono text-xs">{quote.customer || "—"}</td> : null}
                   <td className="pl-5 font-mono text-xs" title={referenceTitle(quote)}>
                     {/* One number: the job number for past jobs, the proposal number for proposals. */}

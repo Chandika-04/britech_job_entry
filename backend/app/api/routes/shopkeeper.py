@@ -197,9 +197,10 @@ def shopkeeper_price_check(
     part_number: str = Query(..., min_length=1),
     part_revision: str = Query("", max_length=5),
     quantity: int = Query(..., ge=1),
-    unit_price: str = Query(..., min_length=1),
+    unit_price: str = Query(""),
 ) -> MatrixPriceCheckOut | None:
-    """The line's price vs the current price-matrix break; null when they match or there is no matrix."""
+    """The line's price vs the current price-matrix break, or that the whole matrix has expired; null when
+    there is nothing to warn about."""
     result = check_matrix_price(customer_number, part_number, part_revision, quantity, unit_price)
     return MatrixPriceCheckOut(**result) if result else None
 

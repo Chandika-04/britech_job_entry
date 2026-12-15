@@ -210,11 +210,14 @@ export interface PriceQuote {
   customer?: string | null;
 }
 
+/** Either the line's price differs from the current matrix break (matrix_price and qty_break set), or the
+ * part's matrix has only expired rows (matrix_expired_date set). */
 export interface MatrixPriceCheck {
-  line_price: string | number;
-  matrix_price: string | number;
-  qty_break: number;
+  line_price: string | number | null;
+  matrix_price: string | number | null;
+  qty_break: number | null;
   expires: string | null;
+  matrix_expired_date?: string | null;
 }
 
 export interface PriceLookupResponse {

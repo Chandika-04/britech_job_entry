@@ -76,12 +76,14 @@ class PriceQuoteOut(BaseModel):
 
 
 class MatrixPriceCheckOut(BaseModel):
-    """The line's price differs from the price-matrix break for its quantity."""
+    """Either the line's price differs from the price-matrix break for its quantity (matrix_price and
+    qty_break set), or the part's matrix has only expired rows (matrix_expired_date set)."""
 
-    line_price: Decimal
-    matrix_price: Decimal
-    qty_break: int
+    line_price: Decimal | None = None
+    matrix_price: Decimal | None = None
+    qty_break: int | None = None
     expires: date | None = None
+    matrix_expired_date: date | None = None
 
 
 class PriceLookupResponse(BaseModel):

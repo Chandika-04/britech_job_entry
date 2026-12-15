@@ -273,23 +273,26 @@ def check_matrix_price(
     unit_price: object,
     provider: ShopKeeperProvider | None = None,
 ) -> dict | None:
-    """A line's price compared with the current price-matrix break for its quantity.
+    """A line's price compared with the price matrix for its quantity (warnings only; never blocks a job).
 
-    Returns the two prices when they differ (a warning only; it never blocks creating the job), or None
-    when they match, the line has no price, or there is no current matrix row.
+    - Current break and a line price that differs: the two prices.
+    - No current row but expired ones: matrix_expired_date (the latest expiry), whatever the line price.
+    - Otherwise (prices match, no line price, or no matrix at all): None.
     """
-    line_price = _as_decimal(unit_price)
-    if line_price is None:
-        return None
+    line_price = _as_decimal(unit_price) if unit_price not in (None, "") else None
     quotes = lookup_prices(customer_number, part_number, part_revision, quantity, provider)
-    matrix = next((quote for quote in quotes if quote.source == "matrix" and not quote.expired), None)
-    if matrix is None or matrix.quantity is None or Decimal(matrix.unit_price) == line_price:
+    matrix_rows = [quote for quote in quotes if quote.source == "matrix"]
+    current = next((quote for quote in matrix_rows if not quote.expired), None)
+    if current is None:
+        expired = [quote.expires for quote in matrix_rows if quote.expired and quote.expires]
+        return {"line_price": line_price, "matrix_expired_date": max(expired)} if expired else None
+    if line_price is None or current.quantity is None or Decimal(current.unit_price) == line_price:
         return None
     return {
         "line_price": line_price,
-        "matrix_price": Decimal(matrix.unit_price),
-        "qty_break": matrix.quantity,
-        "expires": matrix.expires,
+        "matrix_price": Decimal(current.unit_price),
+        "qty_break": current.quantity,
+        "expires": current.expires,
     }
 
 

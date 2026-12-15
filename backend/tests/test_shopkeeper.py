@@ -124,8 +124,23 @@ def test_line_price_differing_from_matrix_is_reported():
     }
     assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$8.50", fake) is None
     assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "", fake) is None
-    _matrix(fake, (10, "8.50", date.today() - timedelta(days=1)))
-    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$9.50", fake) is None  # no current matrix
+    fake.matrix_prices = []
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$9.50", fake) is None  # no matrix at all
+
+
+def test_price_check_reports_a_fully_expired_matrix():
+    fake = FakeShopKeeper()
+    yesterday = date.today() - timedelta(days=1)
+    _matrix(fake, (1, "10.00", date.today() - timedelta(days=40)), (10, "8.50", yesterday))
+    # Reported whether or not the line has a price yet; the latest expiry is when the matrix ran out.
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$9.50", fake) == {
+        "line_price": Decimal("9.50"),
+        "matrix_expired_date": yesterday,
+    }
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "", fake)["matrix_expired_date"] == yesterday
+    # One current row is enough: no expired warning.
+    _matrix(fake, (1, "10.00", None), (10, "8.50", yesterday))
+    assert check_matrix_price("BAYADV", "SUB-BEC-12352-0016", "A", 3, "$10.00", fake) is None
 
 
 def test_job_history_for_all_customers():
