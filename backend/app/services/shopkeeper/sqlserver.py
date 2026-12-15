@@ -889,6 +889,11 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
             query, search_by, shipper=shipper, po=po, job=job, customer=customer
         )
 
+        # Only shippers with at least one job: one left empty (e.g. its jobs were deleted) is not listed.
+        search_sql = (
+            "AND EXISTS (SELECT 1 FROM dbo.JobShip has_job WHERE has_job.Sh_Ship_Num = m.Jsm_Ship_Num) "
+            + search_sql
+        )
         conn, _ = self._connect()
         try:
             cur = conn.cursor()

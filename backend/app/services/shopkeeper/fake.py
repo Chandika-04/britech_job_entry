@@ -757,6 +757,8 @@ class FakeShopKeeper:
                 continue
             seen.add(ship_num)
             jobs = self._jobs_for_shipper(ship_num)
+            if not jobs:  # empty shippers are not listed (like the SQL Server provider)
+                continue
             haystack = " ".join(
                 f"{row.job_number} {row.po_number} {row.customer_code} {row.customer_name or ''}" for row in jobs
             )

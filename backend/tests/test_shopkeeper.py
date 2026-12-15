@@ -591,6 +591,21 @@ def test_delete_job_on_shipper_asks_then_unlinks(db, settings):
     assert fake.job_to_ship[other.erp_job_number] == ship
 
 
+def test_empty_shipper_is_not_listed(db, settings):
+    fake = FakeShopKeeper.reset_shared()
+    from app.services.shopkeeper.writer import create_shipper_for_po
+
+    po = _create_all_jobs(db, _ready_all_lines(db, settings, fake), fake)
+    po = create_shipper_for_po(db, po, fake, prepared_by="CR")
+    ship = po.shipper_number
+    listed = lambda: [row.shipper_number for row in fake.list_shippers(page_size=100)[0]]  # noqa: E731
+    assert ship in listed()
+    for line in list(po.line_items):
+        delete_shopkeeper_job(db, line.erp_job_number, fake, unlink_shipper=True)
+    assert ship not in listed()
+    assert fake.list_shippers(page_size=100)[1] == len(listed())
+
+
 def test_delete_job_ignores_other_shopkeeper_records(db, settings):
     fake = FakeShopKeeper.reset_shared()
     po, line = _ready_line(db, settings, fake=fake)
