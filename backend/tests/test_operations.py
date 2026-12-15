@@ -128,6 +128,20 @@ def test_operation_notes_are_plain_on_screens_and_html_in_shopkeeper(db, setting
     assert page.operations[0].note == "rinse twice\nthen dry"
 
 
+def test_new_operation_with_blank_process_code_saves_null(db, settings):
+    # ShopKeeper has CHECK len(Om_ProcessCode) > 0 (and the same on OpStatus): blank must go in as NULL.
+    fake = FakeShopKeeper.reset_shared()
+    new_op = OperationIn(seq_num=10, wc_code="EP", description="EP", process_code="")
+    padded_op = OperationIn(seq_num=20, wc_code="EP", description="EP", process_code="  ")
+    save_part_operations(106, OperationsSaveIn(operations=[new_op, padded_op]), fake)
+    assert [row.process_code for row in fake.part_ops[106]] == [None, None]
+
+    po, line = _ready_line(db, settings, customer="CORTEC", part="NO-OPS", rev="A", fake=fake)
+    line, _ = create_job_and_print(db, po, line, fake)
+    save_job_operations(line.erp_job_number, OperationsSaveIn(operations=[new_op]), fake)
+    assert fake.job_ops[line.erp_job_number][0].process_code is None
+
+
 def test_note_html_roundtrip():
     html = note_to_shopkeeper_html("line one\nline two")
     assert html is not None

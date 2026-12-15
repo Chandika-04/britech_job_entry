@@ -635,7 +635,7 @@ class SqlServerShopKeeper(SqlServerOpsMixin):
                 )
                 SELECT Om_LinkID, ?, 1, Om_SeqNum, Om_WCCode,
                        Om_Description, Om_RunTime, Om_SetupTime, Om_Subcontract,
-                       Om_ProcessCode, Om_Process, Om_FA, Om_Note, Om_Qty, Om_SchedDays, ?
+                       NULLIF(LTRIM(RTRIM(Om_ProcessCode)), N''), Om_Process, Om_FA, Om_Note, Om_Qty, Om_SchedDays, ?
                 FROM   dbo.OpMaster
                 WHERE  Om_PmLinkID = ?
                 ORDER  BY Om_SeqNum

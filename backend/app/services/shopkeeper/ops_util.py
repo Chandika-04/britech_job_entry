@@ -63,6 +63,13 @@ def rowversion_bytes(value: str | None) -> bytes | None:
         raise AppError("Invalid row version.", status_code=409) from exc
 
 
+def process_code_or_none(value: object) -> str | None:
+    """OpMaster/OpStatus have CHECK len(ProcessCode) > 0: a blank process code must be stored as NULL."""
+    if value is None:
+        return None
+    return str(value).strip() or None
+
+
 def operation_from_payload(payload) -> OperationRow:
     wc = (payload.wc_code or "").strip()
     if not wc:
@@ -76,7 +83,7 @@ def operation_from_payload(payload) -> OperationRow:
         run_time=payload.run_time,
         setup_time=payload.setup_time,
         subcontract=bool(payload.subcontract),
-        process_code=payload.process_code,
+        process_code=(payload.process_code or "").strip() or None,
         process=payload.process,
         fa=bool(payload.fa),
         qty=payload.qty,
@@ -96,7 +103,7 @@ def copy_op(row: OperationRow, *, new_id: int, om_link: int | None = None) -> Op
         run_time=row.run_time,
         setup_time=row.setup_time,
         subcontract=row.subcontract,
-        process_code=row.process_code,
+        process_code=process_code_or_none(row.process_code),
         process=row.process,
         fa=row.fa,
         qty=row.qty,

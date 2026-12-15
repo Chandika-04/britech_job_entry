@@ -5,7 +5,7 @@ from decimal import Decimal
 
 from app.exceptions import AppError, ConflictError
 from app.services.shopkeeper.lookup import normalize_part_search_by, ready_term
-from app.services.shopkeeper.ops_util import rowversion_bytes, rowversion_hex
+from app.services.shopkeeper.ops_util import process_code_or_none, rowversion_bytes, rowversion_hex
 from app.services.shopkeeper.types import (
     CertTemplate,
     CertTemplateWrite,
@@ -544,7 +544,7 @@ class SqlServerOpsMixin:
                         row.run_time or 0,
                         row.setup_time or 0,
                         1 if row.subcontract else 0,
-                        row.process_code,
+                        process_code_or_none(row.process_code),
                         row.process,
                         1 if row.fa else 0,
                         row.note,
@@ -569,7 +569,7 @@ class SqlServerOpsMixin:
                         row.run_time or 0,
                         row.setup_time or 0,
                         1 if row.subcontract else 0,
-                        row.process_code,
+                        process_code_or_none(row.process_code),
                         row.process,
                         1 if row.fa else 0,
                         row.qty if row.qty is not None else 0,
@@ -709,7 +709,7 @@ class SqlServerOpsMixin:
                     step[4] or 0,
                     step[5] or 0,
                     1 if step[6] else 0,
-                    step[7],
+                    process_code_or_none(step[7]),
                     step[8],
                     1 if step[9] else 0,
                     step[10],
@@ -963,7 +963,7 @@ class SqlServerOpsMixin:
                         row.run_time or 0,
                         row.setup_time or 0,
                         1 if row.subcontract else 0,
-                        row.process_code,
+                        process_code_or_none(row.process_code),
                         row.process,
                         1 if row.fa else 0,
                         row.note,
@@ -987,7 +987,7 @@ class SqlServerOpsMixin:
                         row.run_time or 0,
                         row.setup_time or 0,
                         1 if row.subcontract else 0,
-                        row.process_code,
+                        process_code_or_none(row.process_code),
                         row.process,
                         1 if row.fa else 0,
                         row.qty if row.qty is not None else 0,
@@ -1396,7 +1396,7 @@ def _replace_release1_ops(cur, job_number: str, qty: int, steps) -> None:
             step[4] or 0,
             step[5] or 0,
             1 if step[6] else 0,
-            step[7],
+            process_code_or_none(step[7]),
             step[8],
             1 if step[9] else 0,
             step[10],
