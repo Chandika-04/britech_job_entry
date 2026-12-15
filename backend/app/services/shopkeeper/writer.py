@@ -503,10 +503,26 @@ def delete_shopkeeper_job(
         raise AppError("Job number is required.", status_code=409)
     db.flush()
     found = _line_for_job(db, number)
+    database_name: str | None = None
     try:
         database_name = provider.current_database()
         provider.delete_job(number)
     except AppError as exc:
+        if exc.status_code == 404 and found is not None:
+            # Already deleted directly in ShopKeeper: nothing to delete there, so just clear the line
+            # (otherwise a line on the Review page would be stuck with a job number that no longer exists).
+            po, line = found
+            _write_audit(
+                db,
+                po,
+                line,
+                "delete_job",
+                "success",
+                job_number=number,
+                database_name=database_name,
+                error=f"Job {number} was already gone from ShopKeeper; cleared it from this app.",
+            )
+            return reset_erp(db, po, line, f"ShopKeeper job {number} was already deleted in ShopKeeper.")
         if found is not None:
             po, line = found
             _write_audit(

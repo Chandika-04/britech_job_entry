@@ -546,6 +546,25 @@ def test_delete_shopkeeper_job_removes_job_and_clears_line(db, settings):
     assert any(row.status == "success" for row in audits)
 
 
+def test_delete_job_already_deleted_in_shopkeeper_clears_line(db, settings):
+    fake = FakeShopKeeper.reset_shared()
+    po, line = _ready_line(db, settings, fake=fake)
+    line = create_job_for_line(db, po, line, fake)
+    job = line.erp_job_number
+    fake.delete_job(job)  # someone deleted it in ShopKeeper itself
+    deleted = delete_shopkeeper_job(db, job, fake)
+    db.commit()
+    db.refresh(line)
+    assert deleted is not None
+    assert line.erp_status == "ready"
+    assert line.erp_job_number is None
+    audit = db.query(ErpWriteAudit).filter_by(line_item_id=line.id, action="delete_job").one()
+    assert audit.status == "success" and "already gone" in audit.error_message
+    # A job number no app line knows about still reports "not found".
+    with pytest.raises(AppError, match="not found"):
+        delete_shopkeeper_job(db, "999999", fake)
+
+
 def test_delete_shopkeeper_job_refuses_shipper(db, settings):
     fake = FakeShopKeeper.reset_shared()
     from app.services.shopkeeper.writer import create_shipper_for_po
